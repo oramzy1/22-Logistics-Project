@@ -107,6 +107,7 @@ useEffect(() => {
       await GoogleSignin.signOut();
     }
   } catch (_) {}
+    socketService.disconnect();
     setToken(null);
     setUser(null);
     setIsAuthenticated(false);

@@ -16,6 +16,8 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
+import type { LucideIcon } from "lucide-react";
+import type { AdminBooking, AdminDriver, AdminUser, Paginated } from "@/types/api";
 const NAV_ITEMS = [
   {
     id: "n1",
@@ -72,7 +74,7 @@ interface Result {
   label: string;
   description: string;
   path: string;
-  icon: any;
+  icon: LucideIcon;
   category: string;
   entityId?: string;
 }
@@ -103,17 +105,17 @@ export function CommandSearch({
   const { data: bookingData, isFetching: bf } = useQuery({
     queryKey: ["cmd-b", dq],
     enabled,
-    queryFn: () => api.get<any>(`/admin/bookings?search=${dq}&limit=4`),
+    queryFn: () => api.get<Paginated<"bookings", AdminBooking>>(`/admin/bookings?search=${dq}&limit=4`),
   });
   const { data: userData, isFetching: uf } = useQuery({
     queryKey: ["cmd-u", dq],
     enabled,
-    queryFn: () => api.get<any>(`/admin/users?search=${dq}&limit=4`),
+    queryFn: () => api.get<Paginated<"users", AdminUser>>(`/admin/users?search=${dq}&limit=4`),
   });
   const { data: driverData, isFetching: df } = useQuery({
     queryKey: ["cmd-d", dq],
     enabled,
-    queryFn: () => api.get<any>(`/admin/drivers?search=${dq}&limit=4`),
+    queryFn: () => api.get<Paginated<"drivers", AdminDriver>>(`/admin/drivers?search=${dq}&limit=4`),
   });
 
   const isFetching = bf || uf || df;
@@ -127,7 +129,7 @@ export function CommandSearch({
     : NAV_ITEMS;
 
   const bookingResults: Result[] = (bookingData?.bookings ?? []).map(
-    (b: any) => ({
+    (b) => ({
       id: `b-${b.id}`,
       label: b.trackingId ?? b.id.slice(0, 8),
       description: `${b.customer?.name ?? "-"} · ₦${b.totalAmount?.toLocaleString()} · ${b.status}`,
@@ -138,7 +140,7 @@ export function CommandSearch({
     }),
   );
 
-  const userResults: Result[] = (userData?.users ?? []).map((u: any) => ({
+  const userResults: Result[] = (userData?.users ?? []).map((u) => ({
     id: `u-${u.id}`,
     label: u.name ?? u.email,
     description: `${u.role} · ${u.email}`,
@@ -148,7 +150,7 @@ export function CommandSearch({
     entityId: u.id,
   }));
 
-  const driverResults: Result[] = (driverData?.drivers ?? []).map((d: any) => ({
+  const driverResults: Result[] = (driverData?.drivers ?? []).map((d) => ({
     id: `d-${d.id}`,
     label: d.user?.name ?? "-",
     description: `Driver · ${d.licenseStatus} · ${d.user?.phone ?? ""}`,

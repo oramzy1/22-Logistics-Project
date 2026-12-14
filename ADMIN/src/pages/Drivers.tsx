@@ -46,9 +46,11 @@ import { toast } from "sonner";
 import { DateRangeFilter } from "@/components/dashboard/DateRangeFilter";
 import { useLocation } from "react-router-dom";
 import { exportCSV } from "@/lib/export";
+import { serviceSummary } from "@/lib/tripLabels";
 
+import type { AdminDriver } from "@/types/api";
 const Drivers = () => {
-  const [selected, setSelected] = useState<any | null>(null);
+  const [selected, setSelected] = useState<AdminDriver | null>(null);
   const [assignOpen, setAssignOpen] = useState(false);
   const [selectedBooking, setSelectedBooking] = useState<string>("");
   const [params, setParams] = useState<Record<string, string>>({
@@ -72,14 +74,14 @@ const Drivers = () => {
   const total = data?.total ?? 0;
   const awaitingBookings = awaitingData?.bookings ?? [];
 
-  const onlineCount = drivers.filter((d: any) => d.isOnline).length;
-  const availableCount = drivers.filter((d: any) => d.isAvailable).length;
-  const deactivatedCount = drivers.filter((d: any) => !d.user?.isActive).length;
+  const onlineCount = drivers.filter((d) => d.isOnline).length;
+  const availableCount = drivers.filter((d) => d.isAvailable).length;
+  const deactivatedCount = drivers.filter((d) => !d.user?.isActive).length;
 
   useEffect(() => {
     const id = location.state?.highlightId;
     if (!id || !drivers.length) return;
-    const found = drivers.find((d: any) => d.id === id || d.userId === id);
+    const found = drivers.find((d) => d.id === id || d.userId === id);
     if (found) {
       setSelected(found);
       window.history.replaceState({}, "");
@@ -90,7 +92,7 @@ const Drivers = () => {
     exportCSV(
       "drivers",
       ["Name", "Email", "Phone", "Status", "Rating", "Trips", "License"],
-      drivers.map((d: any) => [
+      drivers.map((d) => [
         d.user?.name,
         d.user?.email,
         d.user?.phone,
@@ -112,13 +114,13 @@ const Drivers = () => {
           setSelectedBooking("");
           refetch();
         },
-        onError: (e: any) => toast.error(e.message ?? "Assignment failed"),
+        onError: (e: Error) => toast.error(e.message ?? "Assignment failed"),
       },
     );
   };
 
   // Driver can be assigned if online and not AWAY
-  const canBeAssigned = (d: any) =>
+  const canBeAssigned = (d: AdminDriver) =>
     d.isOnline && d.onlineStatus !== "AWAY" && d.isAvailable;
 
   return (
@@ -299,7 +301,7 @@ const Drivers = () => {
                   </td>
                 </tr>
               ) : (
-                drivers.map((d: any) => (
+                drivers.map((d) => (
                   <tr
                     key={d.id}
                     className="border-b border-border/60 last:border-0"
@@ -593,7 +595,7 @@ const Drivers = () => {
                   No rides awaiting assignment
                 </p>
               ) : (
-                awaitingBookings.map((b: any) => (
+                awaitingBookings.map((b) => (
                   <label
                     key={b.id}
                     className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
@@ -615,7 +617,7 @@ const Drivers = () => {
                         {b.trackingId ?? b.id.slice(0, 8)} - {b.customer?.name}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {b.packageType} · {b.pickupAddress}
+                        {serviceSummary(b)} · {b.pickupAddress}
                       </p>
                       <p className="text-xs text-muted-foreground">
                         ₦{b.totalAmount?.toLocaleString()} ·{" "}

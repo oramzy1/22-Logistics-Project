@@ -1,4 +1,5 @@
 // Business-User/api/socket.service.ts
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { io, Socket } from "socket.io-client";
 
 const RAW_URL =
@@ -24,15 +25,22 @@ class SocketService {
       return;
     }
 
-    // Already connecting - don't tear it down, just update userId
+    // Socket exists but isn't connected. If it's mid-connect, let it finish;
+    // if it was stopped (e.g. auth rejected before login), retry - the auth
+    // callback re-reads the token from storage.
     if (this.socket) {
-      // Socket exists but not connected yet - DO NOT removeAllListeners.
-      // The on('connect') handler will fire and call _joinRooms() when ready.
+      if (!this.socket.active) this.socket.connect();
       return;
     }
 
     // Fresh connect
     this.socket = io(API_URL, {
+      // Server authenticates the handshake; re-evaluated on every (re)connect.
+      auth: (cb) => {
+        AsyncStorage.getItem("token")
+          .then((token) => cb({ token: token ?? "" }))
+          .catch(() => cb({ token: "" }));
+      },
       transports: ["websocket", "polling"],
       reconnection: true,
       reconnectionAttempts: Infinity,
@@ -49,6 +57,10 @@ class SocketService {
 
     this.socket.on("disconnect", (reason) => {
       console.log("🔌 Business-User socket disconnected:", reason);
+    });
+
+    this.socket.on("connect_error", (err) => {
+      console.log("🔌 Business-User socket connection error:", err.message);
     });
 
     // Apply any listeners that were registered before this connect() call

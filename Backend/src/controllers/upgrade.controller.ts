@@ -2,11 +2,18 @@ import { Response } from "express";
 import crypto from "crypto";
 import prisma from "../lib/prisma"; 
 import { AuthRequest } from "../middlewares/auth.middleware";
-import { initializeTransaction, verifyTransaction } from "../lib/paystack";
+import {
+  initializeTransaction,
+  PaystackInitData,
+  PaystackVerifyData,
+  verifyTransaction,
+} from "../lib/paystack";
+import { describeShortfall, isPaidInFull, toKobo } from "../lib/paymentAmount";
 import { createNotification, notifyAdmins } from "../lib/notifications";
 import { emitToAdmin, getIO } from "../lib/socket";
 import { sendEmail } from "../lib/email.service";
 import { AIRPORT_SERVICES, getUpgradeQuote, isAirportService } from "../lib/pricing";
+import { airportServiceLabel } from "../lib/tripLabels";
 
 const UPGRADEABLE_FROM = ["3 Hours", "6 Hours", "10 Hours"];
 
@@ -76,7 +83,7 @@ export const createUpgrade = async (req: AuthRequest, res: Response) => {
 
     const paystackData = await initializeTransaction(
       booking.customer.email,
-      upgradeAmount * 100,
+      toKobo(upgradeAmount),
       { upgradeId: upgrade.id, bookingId, type: "UPGRADE" },
       paymentRef,
       ["card"],
@@ -244,7 +251,7 @@ export const verifyUpgradePayment = async (req: AuthRequest, res: Response) => {
       return res.json({ message: "Already paid", upgrade });
 
 
-    let paystackData: any = null;
+    let paystackData: PaystackVerifyData | null = null;
     for (let attempt = 1; attempt <= 5; attempt++) {
       paystackData = await verifyTransaction(upgrade.paymentRef);
       if (paystackData.status === "success") break;
@@ -257,14 +264,56 @@ export const verifyUpgradePayment = async (req: AuthRequest, res: Response) => {
         status: paystackData?.status,
       });
     }
+    if (!isPaidInFull(paystackData, upgrade.upgradeAmount)) {
+      console.error(`Upgrade ${upgrade.id} amount mismatch: ${describeShortfall(paystackData, upgrade.upgradeAmount)}`);
+      return res.status(400).json({ message: "Payment amount does not match the upgrade amount." });
+    }
 
-    // Mark upgrade paid + update booking packageType and totalAmount
-    // Replace the Promise.all block:
-    const [updatedUpgrade, updatedBooking] = await Promise.all([
-      prisma.tripUpgrade.update({
-        where: { id: upgrade.id },
-        data: { paymentStatus: "PAID" },
-      }),
+    const result = await finalizeUpgradePayment(upgrade.id);
+    if (!result) {
+      const current = await prisma.tripUpgrade.findUnique({ where: { id: upgrade.id } });
+      return res.json({ message: "Already paid", upgrade: current });
+    }
+
+    res.json({
+      message: "Upgrade verified",
+      upgrade: result.upgrade,
+      booking: result.booking,
+    });
+  } catch (error) {
+    console.error("verifyUpgradePayment error:", error);
+    res.status(500).json({ message: "Server error", error });
+  }
+};
+
+/**
+ * Applies a paid upgrade to its booking and notifies customer, driver and admins.
+ * Idempotent: shared by the in-app verify endpoint and the Paystack webhook, and
+ * only the call that flips the upgrade from UNPAID -> PAID performs side effects.
+ * Returns null when the upgrade was already finalized (or doesn't exist).
+ */
+export async function finalizeUpgradePayment(upgradeId: string) {
+  const claimed = await prisma.tripUpgrade.updateMany({
+    where: { id: upgradeId, paymentStatus: "UNPAID" },
+    data: { paymentStatus: "PAID" },
+  });
+  if (claimed.count === 0) return null;
+
+  const upgrade = await prisma.tripUpgrade.findUniqueOrThrow({
+    where: { id: upgradeId },
+    include: {
+      booking: {
+        include: {
+          customer: { select: { name: true, email: true } },
+          driver: { select: { id: true, name: true, email: true } },
+        },
+      },
+    },
+  });
+
+  // Mark upgrade paid + update booking packageType, airportService and totalAmount
+  const [updatedUpgrade, updatedBooking] = await Promise.all([
+      prisma.tripUpgrade.findUniqueOrThrow({ where: { id: upgrade.id } }),
       prisma.booking.update({
         where: { id: upgrade.bookingId },
         data: {
@@ -297,6 +346,7 @@ export const verifyUpgradePayment = async (req: AuthRequest, res: Response) => {
 
     const booking = upgrade.booking;
     const trackingId = booking.trackingId ?? booking.id;
+    const serviceText = airportServiceLabel(upgrade.airportService) || "an Airport ride";
 
     emitToAdmin("admin:booking_updated", {
       bookingId: upgrade.bookingId,
@@ -305,6 +355,7 @@ export const verifyUpgradePayment = async (req: AuthRequest, res: Response) => {
       event: "TRIP_UPGRADED",
       fromPackage: upgrade.fromPackage,
       newPackageType: "Airport Schedule",
+      airportService: upgrade.airportService,
       originalAmount: upgrade.originalAmount,
       upgradeAmount: upgrade.upgradeAmount,
       newTotal: upgrade.totalAmount,
@@ -314,7 +365,7 @@ export const verifyUpgradePayment = async (req: AuthRequest, res: Response) => {
     await createNotification(
       booking.customerId,
       "✈️ Upgrade Confirmed!",
-      `Your trip has been upgraded to an Airport ride. Total: ₦${upgrade.totalAmount.toLocaleString()}`,
+      `Your trip has been upgraded to ${serviceText}. Total: ₦${upgrade.totalAmount.toLocaleString()}`,
       "TRIP_UPGRADED",
       booking.id,
     );
@@ -324,7 +375,7 @@ export const verifyUpgradePayment = async (req: AuthRequest, res: Response) => {
       await createNotification(
         booking.driverId,
         "✈️ Trip Upgraded",
-        `${booking.customer.name} upgraded to an Airport ride. New total: ₦${upgrade.totalAmount.toLocaleString()}`,
+        `${booking.customer.name} upgraded to ${serviceText}. New total: ₦${upgrade.totalAmount.toLocaleString()}`,
         "TRIP_UPGRADED",
         booking.id,
       );
@@ -349,10 +400,11 @@ export const verifyUpgradePayment = async (req: AuthRequest, res: Response) => {
       `
       <div style="font-family:sans-serif;max-width:480px;margin:auto;padding:32px;border:1px solid #eee;border-radius:16px">
         <h2 style="color:#0B1B2B">Upgrade Confirmed ✈️</h2>
-        <p style="color:#374151">Hi <strong>${booking.customer.name}</strong>, your trip has been upgraded to an Airport ride.</p>
+        <p style="color:#374151">Hi <strong>${booking.customer.name}</strong>, your trip has been upgraded to <strong>${serviceText}</strong>.</p>
         <div style="background:#F9F6F0;border-radius:12px;padding:20px;margin:20px 0;border-left:4px solid #E4C77B">
           <table style="width:100%;border-collapse:collapse">
             <tr><td style="color:#6B7280;font-size:13px;padding:4px 0">Booking</td><td style="font-weight:600;text-align:right">${trackingId}</td></tr>
+            <tr><td style="color:#6B7280;font-size:13px;padding:4px 0">Airport service</td><td style="font-weight:600;text-align:right">${serviceText}</td></tr>
             <tr><td style="color:#6B7280;font-size:13px;padding:4px 0">Upgraded from</td><td style="font-weight:600;text-align:right">${upgrade.fromPackage}</td></tr>
             <tr><td style="color:#6B7280;font-size:13px;padding:4px 0">Upgrade paid</td><td style="font-weight:600;text-align:right">₦${upgrade.upgradeAmount.toLocaleString()}</td></tr>
             <tr><td style="color:#6B7280;font-size:13px;padding:4px 0">New total</td><td style="font-weight:700;font-size:15px;text-align:right">₦${upgrade.totalAmount.toLocaleString()}</td></tr>
@@ -371,20 +423,13 @@ export const verifyUpgradePayment = async (req: AuthRequest, res: Response) => {
       sendEmail(
         a.email,
         `✈️ Upgrade Paid - ${trackingId}`,
-        `<p>Booking <strong>${trackingId}</strong> upgraded to Airport. Customer: ${booking.customer.name}. Upgrade: ₦${upgrade.upgradeAmount.toLocaleString()}. New total: ₦${upgrade.totalAmount.toLocaleString()}</p>`,
+        `<p>Booking <strong>${trackingId}</strong> upgraded to ${serviceText}. Customer: ${booking.customer.name}. Upgrade: ₦${upgrade.upgradeAmount.toLocaleString()}. New total: ₦${upgrade.totalAmount.toLocaleString()}</p>`,
       ),
     );
 
-    res.json({
-      message: "Upgrade verified",
-      upgrade: updatedUpgrade,
-      booking: updatedBooking,
-    });
-  } catch (error) {
-    console.error("verifyUpgradePayment error:", error);
-    res.status(500).json({ message: "Server error", error });
-  }
-};
+
+  return { upgrade: updatedUpgrade, booking: updatedBooking };
+}
 
 export const getUpgradeQuotes = async (req: AuthRequest, res: Response) => {
   try {

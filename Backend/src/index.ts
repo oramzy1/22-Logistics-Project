@@ -1,5 +1,6 @@
+// Must be first: other modules read process.env at import time.
+import 'dotenv/config';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import express from 'express';
 import authRoutes from './routes/auth.routes';
 import userRoutes from './routes/user.routes';
@@ -29,8 +30,6 @@ process.on('uncaughtException', (err) => {
 
 const safe = (fn: () => Promise<unknown>) => () =>
   Promise.resolve(fn()).catch((e) => console.error('Background task failed:', e));
-
-dotenv.config();
 
 const SERVER_URL = process.env.API_URL ?? 'https://two2-logistics-project.onrender.com';
 
@@ -75,7 +74,7 @@ httpServer.listen(PORT, () => {
 
 
 // Add at the very bottom of index.ts, after all routes:
-app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+app.use((err: Error, req: express.Request, res: express.Response, next: express.NextFunction) => {
   console.error('Global error:', err);
   if (res.headersSent) return next(err);
   res.status(500).json({ 

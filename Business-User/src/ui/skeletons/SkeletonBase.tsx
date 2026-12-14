@@ -4,7 +4,7 @@ import { useAppTheme } from '../useAppTheme';
 
 type Props = {
   width: number | string;
-  height: number;
+  height: number | string; // percentages like "100%" are supported at runtime
   radius?: number;
 };
 
@@ -16,7 +16,7 @@ export function SkeletonBox({ width, height, radius = 8 }: Props) {
       colorMode={scheme === 'dark' ? 'dark' : 'light'}
       // colorMode={themeColors.background}
       width={width as number}
-      height={height}
+      height={height as number}
       radius={radius}
     />
   );

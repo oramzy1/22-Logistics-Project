@@ -1,5 +1,6 @@
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
+import { generateCode } from "../lib/ids";
 import { Response } from "express";
 import {
   sendSupportRequestEmail,
@@ -11,12 +12,6 @@ import { validatePassword } from "../lib/password.validator";
 
 const base_url = process.env.BASE_URL;
 
-const generateCode = () => {
-  const code = Math.floor(100000 + Math.random() * 900000).toString();
-  const hashed = crypto.createHash("sha256").update(code).digest("hex");
-  const expiry = new Date(Date.now() + 15 * 60 * 1000);
-  return { code, hashed, expiry };
-};
 
 export const getDriverRatingStats = async (req: AuthRequest, res: Response) => {
   try {
@@ -326,7 +321,7 @@ export const deactivateAccount = async (req: AuthRequest, res: Response) => {
     if (!check.ok)
       return res.status(check.status).json({
         message: check.message,
-        useOtp: (check as any).useOtp,
+        useOtp: check.useOtp,
       });
 
     await prisma.user.update({
@@ -348,7 +343,7 @@ export const deactivateAccount = async (req: AuthRequest, res: Response) => {
 //     const check = await verifyUserCredential(user, credential);
 // if (!check.ok) return res.status(check.status).json({
 //   message: check.message,
-//   useOtp: (check as any).useOtp
+//   useOtp: check.useOtp
 // });
 //     // Delete related records first due to FK constraints
 //     // await prisma.order.deleteMany({ where: { customerId: req.user!.id } });
@@ -379,7 +374,7 @@ export const deleteAccount = async (req: AuthRequest, res: Response) => {
     if (!check.ok)
       return res
         .status(check.status)
-        .json({ message: check.message, useOtp: (check as any).useOtp });
+        .json({ message: check.message, useOtp: check.useOtp });
 
     const bookingCount = await prisma.booking.count({
       where: { OR: [{ customerId: req.user!.id }, { driverId: req.user!.id }] },
@@ -632,7 +627,7 @@ export const requestEmailChange = async (req: AuthRequest, res: Response) => {
     if (!check.ok)
       return res.status(check.status).json({
         message: check.message,
-        useOtp: (check as any).useOtp,
+        useOtp: check.useOtp,
       });
 
     // Stage the pending changes - nothing commits yet
@@ -779,6 +774,9 @@ export const switchToBusiness = async (req: AuthRequest, res: Response) => {
     });
 
     if (!existing) return res.status(404).json({ message: "User not found" });
+    // Only customer accounts can change mode (drivers/admins must not become BUSINESS).
+    if (existing.role !== "INDIVIDUAL" && existing.role !== "BUSINESS")
+      return res.status(403).json({ message: "Only customer accounts can switch mode" });
 
     const user = await prisma.user.update({
       where: { id: req.user!.id },
@@ -811,6 +809,37 @@ export const switchToBusiness = async (req: AuthRequest, res: Response) => {
     });
 
     res.json({ message: "Business Mode enabled", user });
+  } catch (error) {
+    res.status(500).json({ message: "Server error", error });
+  }
+};
+
+
+// Business -> Individual. The business profile is kept, so switching back to
+// Business later restores the company details and logo.
+export const switchToIndividual = async (req: AuthRequest, res: Response) => {
+  try {
+    const existing = await prisma.user.findUnique({ where: { id: req.user!.id }, select: { role: true } });
+    if (!existing) return res.status(404).json({ message: "User not found" });
+    if (existing.role !== "INDIVIDUAL" && existing.role !== "BUSINESS")
+      return res.status(403).json({ message: "Only customer accounts can switch mode" });
+
+    const user = await prisma.user.update({
+      where: { id: req.user!.id },
+      data: { role: "INDIVIDUAL" },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        phone: true,
+        role: true,
+        authProvider: true,
+        avatarUrl: true,
+        businessProfile: { select: { logoUrl: true } },
+      },
+    });
+
+    res.json({ message: "Individual Mode enabled", user });
   } catch (error) {
     res.status(500).json({ message: "Server error", error });
   }

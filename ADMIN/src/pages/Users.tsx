@@ -49,8 +49,8 @@ const Users = () => {
   const limit = parseInt(params.limit);
   const totalPages = Math.ceil(total / limit);
 
-  const activeCount = users.filter((u: any) => u.isActive).length;
-  const inactiveCount = users.filter((u: any) => !u.isActive).length;
+  const activeCount = users.filter((u) => u.isActive).length;
+  const inactiveCount = users.filter((u) => !u.isActive).length;
   useEffect(() => {
     const id = location.state?.highlightId;
     if (id) {
@@ -63,7 +63,7 @@ const Users = () => {
     exportCSV(
       `users_${tab.toLowerCase()}`,
       ["Name", "Email", "Phone", "Role", "Bookings", "Status", "Joined"],
-      users.map((u: any) => [
+      users.map((u) => [
         u.name,
         u.email,
         u.phone,
@@ -203,7 +203,7 @@ const Users = () => {
                   </td>
                 </tr>
               ) : (
-                users.map((u: any, i: number) => (
+                users.map((u, i) => (
                   <tr
                     key={u.id}
                     className="border-b border-border/60 last:border-0"

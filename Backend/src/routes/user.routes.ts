@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getMe, getDriverRatingStats, updateProfile, updateEmail, changePassword, deactivateAccount, deleteAccount, uploadAvatar, savePushToken, setupPassword, requestPasswordSetupOtp, requestEmailChange, confirmEmailChange, requestActionOtp, verifyActionOtp, switchToBusiness } from '../controllers/user.controller';
+import { getMe, getDriverRatingStats, updateProfile, updateEmail, changePassword, deactivateAccount, deleteAccount, uploadAvatar, savePushToken, setupPassword, requestPasswordSetupOtp, requestEmailChange, confirmEmailChange, requestActionOtp, verifyActionOtp, switchToBusiness, switchToIndividual } from '../controllers/user.controller';
 import { authenticate } from '../middlewares/auth.middleware';
 import { upload } from '../lib/upload';
 
@@ -25,6 +25,7 @@ router.post('/avatar', (req, res, next) => {
 // router.post('/setup-password', setupPassword)
 router.post('/request-email-change', requestEmailChange)
 router.patch("/switch-to-business", switchToBusiness);
+router.patch("/switch-to-individual", switchToIndividual);
 router.get('/:id/rating-stats', authenticate, getDriverRatingStats);
 router.post('/confirm-email-change', confirmEmailChange)
 router.post('/request-action-otp', requestActionOtp)

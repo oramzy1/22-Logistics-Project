@@ -382,7 +382,7 @@ const Dashboard = () => {
               </tr>
             </thead>
             <tbody>
-              {(data?.recentTransactions ?? []).map((t: any) => (
+              {(data?.recentTransactions ?? []).map((t) => (
                 <tr
                   key={t.id}
                   className="border-b border-border/60 last:border-0"

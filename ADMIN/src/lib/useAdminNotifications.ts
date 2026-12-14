@@ -34,6 +34,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { AdminNotification } from "@/components/dashboard/NotificationsSheet";
 
+import type { ApiNotification } from "@/types/api";
 const TYPE_MAP: Record<string, AdminNotification["type"]> = {
   NEW_BOOKING: "new_booking",
   LICENSE_SUBMITTED: "license_submitted",
@@ -50,13 +51,13 @@ const LINK_MAP: Record<AdminNotification["type"], string> = {
   payment: "/payment",
 };
 
-function toAdminNotif(n: any): AdminNotification {
+function toAdminNotif(n: ApiNotification): AdminNotification {
   const type = TYPE_MAP[n.type] ?? "new_booking";
   return {
     id: n.id,
     type,
     title: n.title,
-    body: n.message,
+    body: n.body, // Notification model field is `body`
     link: LINK_MAP[type] ?? "/",
     linkId: n.bookingId ?? undefined,
     read: n.read,
@@ -69,7 +70,7 @@ export function useAdminNotifications() {
 
   const { data: notifications = [] } = useQuery({
     queryKey: ["admin-notifications"],
-    queryFn: () => api.get<any[]>("/notifications"),
+    queryFn: () => api.get<ApiNotification[]>("/notifications"),
     refetchInterval: 30_000,
     select: (data) => data.map(toAdminNotif),
   });

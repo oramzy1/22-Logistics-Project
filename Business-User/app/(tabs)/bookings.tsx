@@ -15,6 +15,7 @@ import { Calendar, Check, Recycle, X } from "lucide-react-native";
 import EmptyState from "@/src/ui/EmptyState";
 import { useLocalSearchParams } from "expo-router";
 import { useAuth } from "@/context/AuthContext";
+import { serviceSummary } from "@/src/utils/tripLabels";
 
 export default function BookingsTabScreen() {
   const params = useLocalSearchParams();
@@ -45,7 +46,9 @@ export default function BookingsTabScreen() {
       return true;
     });
     return q
-      ? segFiltered.filter((b) => b.packageType.toLowerCase().includes(q))
+      ? segFiltered.filter((b) =>
+          `${b.packageType ?? ""} ${serviceSummary(b)}`.toLowerCase().includes(q),
+        )
       : segFiltered;
   }, [query, seg, bookings]);
 
@@ -138,7 +141,7 @@ export default function BookingsTabScreen() {
                   />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.title}>{item.packageType}</Text>
+                  <Text style={styles.title}>{serviceSummary(item)}</Text>
                   <Text style={styles.amount}>
                     ₦{item.totalAmount.toLocaleString()}
                   </Text>

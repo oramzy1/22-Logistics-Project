@@ -1,0 +1,11 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const auth_middleware_1 = require("../middlewares/auth.middleware");
+const upgrade_controller_1 = require("../controllers/upgrade.controller");
+const router = (0, express_1.Router)();
+router.post("/", auth_middleware_1.authenticate, upgrade_controller_1.createUpgrade);
+router.post("/driver-request", auth_middleware_1.authenticate, upgrade_controller_1.requestUpgradeAsDriver);
+router.get("/quotes/:bookingId", auth_middleware_1.authenticate, upgrade_controller_1.getUpgradeQuotes);
+router.get("/verify/:reference", upgrade_controller_1.verifyUpgradePayment);
+exports.default = router;

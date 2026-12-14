@@ -1,5 +1,7 @@
 // import { sendSupportRequestEmail } from "../lib/email.service";
 // import { Response } from "express";
+import { SupportCategory, TicketStatus } from "@prisma/client";
+import { isEnum } from "../lib/enums";
 // import prisma from "../lib/prisma";
 // import { AuthRequest } from "../middlewares/auth.middleware";
 // export const submitSupportRequest = async (req: AuthRequest, res: Response) => {
@@ -222,8 +224,8 @@ export const getTickets = async (req: AuthRequest, res: Response) => {
     const tickets = await prisma.supportTicket.findMany({
       where: {
         ...(isAdmin ? {} : { userId: req.user!.id }),
-        ...(status ? { status: status as any } : {}),
-        ...(category ? { category: category as any } : {}),
+        ...(isEnum(TicketStatus, status) ? { status } : {}),
+        ...(isEnum(SupportCategory, category) ? { category } : {}),
         ...(search
           ? {
               OR: [

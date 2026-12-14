@@ -33,8 +33,8 @@ export const FormInput: React.FC<FormInputProps> = ({
         <TextInput
           style={[
             styles.input,
-            leftIcon && { paddingLeft: 40 },
-            rightIcon && { paddingRight: 40 },
+            leftIcon ? { paddingLeft: 40 } : null,
+            rightIcon ? { paddingRight: 40 } : null,
             style,
           ]}
           {...props}

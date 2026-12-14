@@ -1,6 +1,8 @@
 import bcrypt from "bcryptjs";
-import { Response } from "express";
-import jwt from "jsonwebtoken";
+import { Request, Response } from "express";
+import { AddOn, BookingStatus, LicenseStatus, Prisma, PromoCode, Role } from "@prisma/client";
+import { isEnum } from "../lib/enums";
+import { signAuthToken } from "../lib/jwt";
 import prisma from "../lib/prisma";
 import { getIO } from "../lib/socket";
 import { AuthRequest } from "../middlewares/auth.middleware";
@@ -8,6 +10,13 @@ import { createNotification } from "../lib/notifications";
 import { sendPromoEmail } from "../lib/email.service";
 import { cacheDel, cacheGet, cacheSet } from "../lib/redis";
 import { calculatePromoDiscount, PromoError } from "../lib/promo";
+import {
+  deleteInterstateRate,
+  getInterstateRates,
+  InterstateRateError,
+  isInterstateSettingKey,
+  upsertInterstateRate,
+} from "../lib/interstateRates";
 
 // import { Prisma } from "@prisma/client";
 
@@ -25,7 +34,7 @@ async function audit(
 }
 
 // ── AUTH ────────────────────────────────────────────────────────
-export const adminLogin = async (req: any, res: Response) => {
+export const adminLogin = async (req: Request, res: Response) => {
   try {
     const { email, password } = req.body;
     const user = await prisma.user.findUnique({
@@ -41,11 +50,7 @@ export const adminLogin = async (req: any, res: Response) => {
     const match = await bcrypt.compare(password, user.password);
     if (!match) return res.status(401).json({ message: "Invalid credentials" });
 
-    const token = jwt.sign(
-      { id: user.id, role: user.role },
-      process.env.JWT_SECRET || "secret",
-      { expiresIn: "8h" },
-    );
+    const token = signAuthToken({ id: user.id, role: user.role }, "8h");
 
     res.json({
       token,
@@ -312,8 +317,8 @@ export const getChartData = async (req: AuthRequest, res: Response) => {
       ),
     ]);
 
-    const rideTypeWhere: any =
-      rideType && rideType !== "ALL" ? { rideType } : {};
+    const rideTypeWhere: Prisma.BookingWhereInput =
+      rideType && rideType !== "ALL" ? { rideType: rideType as Role } : {};
     const [scheduled, completed, cancelled] = await Promise.all([
       prisma.booking.count({
         where: {
@@ -372,9 +377,10 @@ export const getAllUsers = async (req: AuthRequest, res: Response) => {
     } = req.query as Record<string, string>;
     const skip = (parseInt(page) - 1) * parseInt(limit);
 
-    const where: any = { isDeleted: false };
+    const where: Prisma.UserWhereInput = { isDeleted: false };
     if (role) {
-  const roles = role.includes(',') ? role.split(',') : [role];
+  // Unknown values are ignored rather than crashing the Prisma query.
+  const roles = role.split(',').filter((r: string): r is Role => isEnum(Role, r));
   where.role = { in: roles };
 }
     if (isActive !== undefined) where.isActive = isActive === "true";
@@ -413,7 +419,7 @@ export const getAllUsers = async (req: AuthRequest, res: Response) => {
           driverProfile: {
             select: { licenseStatus: true, isOnline: true, rating: true },
           },
-          businessProfile: { select: { companyName: true } },
+          businessProfile: { select: { companyName: true, logoUrl: true } },
           _count: { select: { bookingsAsCustomer: true } },
         },
       }),
@@ -563,9 +569,9 @@ export const getAllBookings = async (req: AuthRequest, res: Response) => {
     } = req.query as Record<string, string>;
     const skip = (parseInt(page) - 1) * parseInt(limit);
 
-    const where: any = {};
-    if (status) where.status = status;
-    if (rideType) where.rideType = rideType;
+    const where: Prisma.BookingWhereInput = {};
+    if (isEnum(BookingStatus, status)) where.status = status;
+    if (isEnum(Role, rideType)) where.rideType = rideType;
     if (dateFrom || dateTo) {
       where.createdAt = {};
       if (dateFrom) where.createdAt.gte = new Date(dateFrom);
@@ -667,8 +673,8 @@ export const getAllDrivers = async (req: AuthRequest, res: Response) => {
     } = req.query as Record<string, string>;
     const skip = (parseInt(page) - 1) * parseInt(limit);
 
-    const where: any = {};
-    if (licenseStatus) where.licenseStatus = licenseStatus;
+    const where: Prisma.DriverProfileWhereInput = {};
+    if (isEnum(LicenseStatus, licenseStatus)) where.licenseStatus = licenseStatus;
     if (isOnline !== undefined) where.isOnline = isOnline === "true";
 
     if (dateFrom || dateTo) {
@@ -715,9 +721,9 @@ export const getSettings = async (req: AuthRequest, res: Response) => {
   try {
     const cached = await cacheGet("admin:settings");
     if (cached) return res.json(cached);
-    const settings = await prisma.appSettings.findMany({
+    const settings = (await prisma.appSettings.findMany({
       orderBy: { key: "asc" },
-    });
+    })).filter((s) => !isInterstateSettingKey(s.key)); // managed via /interstate-rates
     await cacheSet("admin:settings", settings, 60);
     res.json(settings);
   } catch (error) {
@@ -733,7 +739,7 @@ export const updateSettings = async (req: AuthRequest, res: Response) => {
 
       const PRICE_KEY = /^(price_|ext_price_)/;
     const bad = updates.filter(
-      (u) => !u.key || (PRICE_KEY.test(u.key) && !(Number.isFinite(parseFloat(u.value)) && parseFloat(u.value) >= 0)),
+      (u) => !u.key || isInterstateSettingKey(u.key) || (PRICE_KEY.test(u.key) && !(Number.isFinite(parseFloat(u.value)) && parseFloat(u.value) >= 0)),
     );
     if (bad.length)
       return res.status(400).json({ message: `Invalid value for: ${bad.map((b) => b.key).join(", ")}` });
@@ -761,7 +767,7 @@ export const updateSettings = async (req: AuthRequest, res: Response) => {
 };
 
 // Public endpoint - frontend fetches prices without auth
-export const getPublicPrices = async (req: any, res: Response) => {
+export const getPublicPrices = async (req: Request, res: Response) => {
   try {
     const cached = await cacheGet<Record<string, number>>("public:prices");
     if (cached) return res.json(cached);
@@ -770,11 +776,50 @@ export const getPublicPrices = async (req: any, res: Response) => {
       select: { key: true, value: true },
     });
     const prices: Record<string, number> = {};
-    for (const s of settings) prices[s.key] = parseFloat(s.value);
+    for (const s of settings) if (!isInterstateSettingKey(s.key)) prices[s.key] = parseFloat(s.value);
 
     await cacheSet("public:prices", prices, 300);
   res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     res.json(prices);
+  } catch (error) {
+    res.status(500).json({ message: "Server error", error });
+  }
+};
+
+// ── INTERSTATE RATES (per day) ─────────────────────────────────
+export const getPublicInterstateRates = async (_req: Request, res: Response) => {
+  try {
+    res.set("Cache-Control", "public, max-age=60");
+    res.json(await getInterstateRates());
+  } catch (error) {
+    res.status(500).json({ message: "Server error", error });
+  }
+};
+
+const ratesChanged = async () => {
+  await cacheDel("public:prices");
+  getIO().emit("prices:updated");
+};
+
+export const upsertInterstateRateHandler = async (req: AuthRequest, res: Response) => {
+  try {
+    const rate = await upsertInterstateRate(req.body?.state, req.body?.pricePerDay, req.user!.id);
+    await audit(req.user!.id, "UPSERT_INTERSTATE_RATE", "SETTINGS", undefined, rate);
+    await ratesChanged();
+    res.json({ message: "Interstate rate saved", rate });
+  } catch (error) {
+    if (error instanceof InterstateRateError) return res.status(400).json({ message: error.message });
+    res.status(500).json({ message: "Server error", error });
+  }
+};
+
+export const deleteInterstateRateHandler = async (req: AuthRequest, res: Response) => {
+  try {
+    const state = String(req.params.state ?? "");
+    if (!(await deleteInterstateRate(state))) return res.status(404).json({ message: "State not found" });
+    await audit(req.user!.id, "DELETE_INTERSTATE_RATE", "SETTINGS", undefined, { state });
+    await ratesChanged();
+    res.json({ message: "State removed" });
   } catch (error) {
     res.status(500).json({ message: "Server error", error });
   }
@@ -833,7 +878,15 @@ export const getAllPromos = async (req: AuthRequest, res: Response) => {
   try {
     const promos = await prisma.promoCode.findMany({
       orderBy: { createdAt: "desc" },
-      include: { _count: { select: { usages: true } } },
+      include: {
+        _count: { select: { usages: true } },
+        // Recent redemptions, shown in the dashboard's auto-assignment log.
+        usages: {
+          orderBy: { createdAt: "desc" },
+          take: 20,
+          select: { userId: true, bookingId: true, createdAt: true },
+        },
+      },
     });
     res.json(promos);
   } catch (error) {
@@ -1007,7 +1060,7 @@ export const getAuditLog = async (req: AuthRequest, res: Response) => {
         skip,
         take: parseInt(limit),
         orderBy: { createdAt: "desc" },
-        include: { admin: { select: { name: true, email: true } } as any },
+        include: { admin: { select: { name: true, email: true } } },
       }),
       prisma.adminAuditLog.count(),
     ]);
@@ -1039,7 +1092,7 @@ export const assignPromoToUsers = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ message: "No users specified" });
     }
 
-    let promo: any;
+    let promo: PromoCode | null;
 
     if (promoId) {
       // ── Use existing promo ──
@@ -1173,7 +1226,7 @@ export const createAddOn = async (req: AuthRequest, res: Response) => {
 export const updateAddOn = async (req: AuthRequest, res: Response) => {
   try {
     const { label, price, isActive, sortOrder } = req.body;
-    const data: any = {};
+    const data: Prisma.AddOnUpdateInput = {};
     if (label !== undefined) data.label = String(label).trim();
     if (price !== undefined) {
       const p = Number(price);
@@ -1201,9 +1254,9 @@ export const deleteAddOn = async (req: AuthRequest, res: Response) => {
 };
 
 // Public: mobile apps
-export const getPublicAddOns = async (_req: any, res: Response) => {
+export const getPublicAddOns = async (_req: Request, res: Response) => {
   try {
-    const cached = await cacheGet<any[]>("public:addons");
+    const cached = await cacheGet<AddOn[]>("public:addons");
     if (cached) return res.json(cached);
     const addOns = await prisma.addOn.findMany({
       where: { isActive: true },

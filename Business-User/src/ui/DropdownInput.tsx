@@ -26,7 +26,12 @@ interface DropdownInputProps {
 }
 
 const ITEM_HEIGHT = 50;
-const MAX_HEIGHT = 250;
+const SEARCH_HEIGHT = 49; // 45 + 4 margin
+const LIST_PADDING = 8;
+// Roughly 7 rows visible before scrolling.
+const MAX_HEIGHT = 360;
+// Short lists (trip type, durations of a few options) don't need a search box.
+const SEARCH_MIN_OPTIONS = 7;
 
 const formatEnumLabel = (str: string) => str.replace(/_/g, " ");
 
@@ -61,14 +66,27 @@ export const DropdownInput: React.FC<DropdownInputProps> = ({
   const toggle = () => {
     const next = !open;
     setOpen(next);
+    if (!next) setSearch("");
     progress.value = next
       ? withSpring(1, { damping: 15, stiffness: 120, mass: 0.5 })
       : withTiming(0, { duration: 200 });
   };
 
+  const showSearch = options.length >= SEARCH_MIN_OPTIONS;
+  const filteredOptions = options.filter((item: any) => {
+    const label = getOptionLabel(item);
+    return label.toLowerCase().includes(search.toLowerCase());
+  });
+  // Size the panel for everything it renders (search box, "Clear selection"
+  // and the options), so short lists aren't cut down to the first row or two.
+  const contentHeight =
+    (showSearch ? SEARCH_HEIGHT : 0) +
+    (value ? ITEM_HEIGHT : 0) +
+    ITEM_HEIGHT * Math.max(filteredOptions.length, 1) +
+    LIST_PADDING;
+  const containerHeight = Math.min(contentHeight, MAX_HEIGHT);
+
   const dropdownStyle = useAnimatedStyle(() => {
-    const fullHeight = ITEM_HEIGHT * options.length;
-    const containerHeight = Math.min(fullHeight, MAX_HEIGHT);
     return {
       height: progress.value * containerHeight,
       opacity: progress.value,
@@ -88,11 +106,6 @@ export const DropdownInput: React.FC<DropdownInputProps> = ({
         },
       ],
     };
-  });
-
-  const filteredOptions = options.filter((item: any) => {
-    const label = getOptionLabel(item);
-    return label.toLowerCase().includes(search.toLowerCase());
   });
 
   return (
@@ -127,12 +140,15 @@ export const DropdownInput: React.FC<DropdownInputProps> = ({
             nestedScrollEnabled={true}
             contentContainerStyle={{ paddingVertical: 4 }}
           >
-            <TextInput
-              placeholder="Search..."
-              value={search}
-              onChangeText={setSearch}
-              style={styles.searchInput}
-            />
+            {showSearch && (
+              <TextInput
+                placeholder="Search..."
+                placeholderTextColor={themeColors.textSecondary}
+                value={search}
+                onChangeText={setSearch}
+                style={styles.searchInput}
+              />
+            )}
             {value && (
               <TouchableOpacity
                 style={styles.clearOption}
@@ -177,6 +193,11 @@ export const DropdownInput: React.FC<DropdownInputProps> = ({
                 </TouchableOpacity>
               );
             })}
+            {filteredOptions.length === 0 && (
+              <View style={styles.option}>
+                <Text style={styles.placeholder}>No matches</Text>
+              </View>
+            )}
           </Animated.ScrollView>
         </>
       )}
@@ -217,10 +238,7 @@ const createStyles = (themeColors: any) =>
       color: themeColors.textSecondary,
     },
     dropdown: {
-      position: "absolute",
-      top: 90,
-      left: 0,
-      right: 0,
+      marginTop: 6,
       backgroundColor: themeColors.background,
       borderRadius: 12,
       borderWidth: 1,

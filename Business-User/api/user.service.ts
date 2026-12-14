@@ -37,6 +37,11 @@ export const UserService = {
   return response.data;
 },
 
+  switchToIndividual: async () => {
+    const response = await apiClient.patch("/users/switch-to-individual");
+    return response.data;
+  },
+
   requestActionOtp: async () => {
     const response = await apiClient.post("/users/request-action-otp");
     return response.data;

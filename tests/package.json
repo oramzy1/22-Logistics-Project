@@ -5,6 +5,7 @@
   "scripts": {
     "seed": "prisma generate --schema=../Backend/prisma/schema.prisma && tsx scripts/seed-test-data.ts",
     "tokens": "tsx scripts/mint-tokens.ts",
+    "test:unit": "vitest run -c vitest.unit.config.ts",
     "smoke": "vitest run",
     "smoke:watch": "vitest",
     "load:health": "bash scripts/k6.sh k6/load/01-health.js",

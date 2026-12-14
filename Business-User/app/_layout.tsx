@@ -132,17 +132,6 @@ function AppLayout() {
                 {/* Main flow screens */}
                 <Stack.Screen name="screens" options={{ headerShown: false }} />
 
-                {/* Booking detail */}
-                <Stack.Screen
-                  name="payment-history"
-                  options={{ headerShown: false }}
-                />
-
-                {/* Keeping template modal available (not used). */}
-                <Stack.Screen
-                  name="modal"
-                  options={{ presentation: "modal" }}
-                />
               </Stack>
             </ThemeProvider>
           </CallProvider>

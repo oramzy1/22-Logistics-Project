@@ -9,6 +9,7 @@ import { io, Socket } from "socket.io-client";
 import { NotificationsSheet } from "@/components/dashboard/NotificationsSheet";
 import { useAdminNotifications } from "@/lib/useAdminNotifications";
 import { socket } from "@/lib/socket";
+import type { AdminSocketPayloads } from "@/types/api";
 import AdminWalkthrough from "../AdminWalkthrough";
 
 export function AdminLayout() {
@@ -60,7 +61,7 @@ export function AdminLayout() {
     });
 
     // ── New booking notification ──────────────────────────────
-    socket.on("admin:new_booking", (payload: any) => {
+    socket.on("admin:new_booking", (payload: AdminSocketPayloads["admin:new_booking"]) => {
       // Invalidate relevant queries so tables refresh automatically
       qc.invalidateQueries({ queryKey: ["bookings"] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
@@ -93,7 +94,7 @@ export function AdminLayout() {
     });
 
     // ── Driver status changes ────────────────────────────────
-    socket.on("admin:driver_online", (payload: any) => {
+    socket.on("admin:driver_online", (payload: AdminSocketPayloads["admin:driver_online"]) => {
       qc.invalidateQueries({ queryKey: ["drivers"] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
       push({
@@ -105,7 +106,7 @@ export function AdminLayout() {
       });
     });
 
-    socket.on("admin:trip_delay", (payload: any) => {
+    socket.on("admin:trip_delay", (payload: AdminSocketPayloads["admin:trip_delay"]) => {
       push({
         type: "new_booking",
         title: "⚠️ Trip Delay",
@@ -126,7 +127,7 @@ export function AdminLayout() {
     });
 
     // ── License submitted ────────────────────────────────────
-    socket.on("admin:license_submitted", (payload: any) => {
+    socket.on("admin:license_submitted", (payload: AdminSocketPayloads["admin:license_submitted"]) => {
       qc.invalidateQueries({ queryKey: ["drivers"] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
       push({
@@ -150,7 +151,7 @@ export function AdminLayout() {
     });
 
     // ── New user registered ──────────────────────────────────
-    socket.on("admin:user_registered", (payload: any) => {
+    socket.on("admin:user_registered", (payload: AdminSocketPayloads["admin:user_registered"]) => {
       qc.invalidateQueries({ queryKey: ["users"] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
       push({
@@ -163,7 +164,7 @@ export function AdminLayout() {
     });
 
     // --------------Support ticket updates ----------------------
-    socket.on("admin:support_new_ticket", (payload: any) => {
+    socket.on("admin:support_new_ticket", (payload: AdminSocketPayloads["admin:support_new_ticket"]) => {
       qc.invalidateQueries({ queryKey: ["support-tickets"] });
       push({
         type: "new_booking", // reuse existing type or add 'support' if you extend the type
@@ -182,7 +183,7 @@ export function AdminLayout() {
     });
 
     // ── Payment received ─────────────────────────────────────
-    socket.on("admin:payment_received", (payload: any) => {
+    socket.on("admin:payment_received", (payload: AdminSocketPayloads["admin:payment_received"]) => {
       qc.invalidateQueries({ queryKey: ["bookings"] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
       qc.invalidateQueries({ queryKey: ["charts"] });
@@ -196,7 +197,7 @@ export function AdminLayout() {
         });
       }
     });
-    socket.on("admin:error", (err: any) => {
+    socket.on("admin:error", (err: AdminSocketPayloads["admin:error"]) => {
       console.warn("Admin socket error:", err.message);
     });
 

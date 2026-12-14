@@ -36,6 +36,18 @@ export default function PaymentScreen() {
     addOns,
     isExtension,
     isUpgrade,
+    pickupDate,
+    pickupTime,
+    duration,
+    timeSlot,
+    outOfLGAFee,
+    fuelAmount,
+    fuelIncluded,
+    airportService,
+    multiDayTripType,
+    multiDayCount,
+    promoCode,
+    promoDiscount,
   } = useLocalSearchParams<{ 
     bookingId: string;
     packageType: string;
@@ -48,9 +60,36 @@ export default function PaymentScreen() {
     addOns?: string;
     isExtension?: string;
     isUpgrade?: string;
+    pickupDate?: string;
+    pickupTime?: string;
+    duration?: string;
+    timeSlot?: string;
+    outOfLGAFee?: string;
+    fuelAmount?: string;
+    fuelIncluded?: string;
+    airportService?: string;
+    multiDayTripType?: string;
+    multiDayCount?: string;
+    promoCode?: string;
+    promoDiscount?: string;
   }>();
   const { colors: themeColors } = useAppTheme();
   const styles = createStyles(themeColors);
+
+  const detailParams = {
+    pickupDate,
+    pickupTime,
+    duration,
+    timeSlot,
+    outOfLGAFee,
+    fuelAmount,
+    fuelIncluded,
+    airportService,
+    multiDayTripType,
+    multiDayCount,
+    promoCode,
+    promoDiscount,
+  };
 
   const [selectedType, setSelectedType] = useState<"Card" | "Transfer" | null>(
     null,
@@ -153,6 +192,7 @@ export default function PaymentScreen() {
             totalAmount,
             reference,
             addOns,
+            ...detailParams,
           },
         });
         return;
@@ -170,6 +210,7 @@ export default function PaymentScreen() {
             totalAmount,
             reference,
             addOns,
+            ...detailParams,
           },
         });
         return;

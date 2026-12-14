@@ -25,7 +25,6 @@ export default function SplashScreen() {
         const token = await AsyncStorage.getItem("token");
         console.log("hasLaunched:", hasLaunched);
         console.log("isAuthenticated:", isAuthenticated);
-        console.log("token:", token);
 
         if (!hasLaunched) {
           router.replace("/(auth)/onboarding");

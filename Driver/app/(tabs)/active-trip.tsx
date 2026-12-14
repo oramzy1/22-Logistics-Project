@@ -32,6 +32,52 @@ import { useCall } from "@/context/CallContext";
 import { useUnreadTripMessages } from "@/hooks/useUnreadTripMessages";
 import apiClient from "@/api/api";
 
+import {
+  airportServiceLabel,
+  isAirportTrip,
+  multiDayTripLabel,
+} from "@/src/utils/tripLabels";
+
+function DetailRow({
+  label,
+  value,
+  color,
+}: {
+  label: string;
+  value: string;
+  color: string;
+}) {
+  const { colors } = useAppTheme();
+  if (!value) return null;
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        justifyContent: "space-between",
+        alignItems: "center",
+        paddingVertical: 6,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.cardPrimary,
+      }}
+    >
+      <Text style={{ fontSize: 12, color: colors.textSecondary }}>{label}</Text>
+      <Text
+        style={{
+          fontSize: 12,
+          fontWeight: "700",
+          color,
+          flex: 1,
+          textAlign: "right",
+          marginLeft: 12,
+        }}
+      >
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+
 export default function ActiveTripScreen() {
   const [activeTrip, setActiveTrip] = useState<any>(null);
   const router = useRouter();
@@ -122,7 +168,9 @@ const fetchStops = async (bookingId: string) => {
         router.push("/(tabs)/history"); // ✅ trip ended - go to history
         return;
       }
-      updateActiveTrip(updated); // ✅ status update (ACCEPTED → IN_PROGRESS etc)
+      // Merge: some events are partial (upgrade has no `customer`, extension
+      // webhook sends only { id, extensionPaid, hours }), so never replace wholesale.
+      updateActiveTrip({ ...current, ...updated }); // status / upgrade / extension update
     },
   });
 
@@ -183,6 +231,15 @@ const fetchStops = async (bookingId: string) => {
     );
   }
 
+  const scheduledLabel = activeTrip.scheduledAt
+    ? new Date(activeTrip.scheduledAt).toLocaleString("en-NG", {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "";
+
   return (
     <View style={styles.container}>
       {/* Bottom Sheet Card */}
@@ -216,8 +273,8 @@ const fetchStops = async (bookingId: string) => {
               // }}
               onPress={() => {
                 webrtc.startCall({
-                  targetUserId: activeTrip?.customerId,
-                  callerId: user?.id,
+                  targetUserId: activeTrip?.customerId ?? "",
+                  callerId: user?.id ?? "",
                   callerName: user?.name ?? "Driver",
                   callType: "audio",
                   bookingId: activeTrip?.id ?? "",
@@ -313,6 +370,59 @@ const fetchStops = async (bookingId: string) => {
                 {activeTrip.dropoffAddress}
               </Text>
             </View>
+          </View>
+
+          <View style={styles.detailsBox}>
+            <DetailRow
+              label="Service Type"
+              value={activeTrip.packageType ?? ""}
+              color={themeColors.text}
+            />
+            {isAirportTrip(activeTrip) ? (
+              <DetailRow
+                label="Airport Service"
+                value={
+                  airportServiceLabel(activeTrip.airportService) ||
+                  "Not specified"
+                }
+                color={themeColors.text}
+              />
+            ) : null}
+            <DetailRow
+              label="Multi-Day Trip Type"
+              value={multiDayTripLabel(activeTrip.multiDayTripType)}
+              color={themeColors.text}
+            />
+            <DetailRow
+              label="Scheduled"
+              value={scheduledLabel}
+              color={themeColors.text}
+            />
+            <DetailRow
+              label={activeTrip.multiDayTripType ? "Days" : "Time Slot"}
+              value={activeTrip.duration ?? ""}
+              color={themeColors.text}
+            />
+            <DetailRow
+              label="Add-ons"
+              value={activeTrip.addOns?.join(", ") ?? ""}
+              color={themeColors.text}
+            />
+            <DetailRow
+              label="Fare"
+              value={`₦${Number(activeTrip.totalAmount ?? 0).toLocaleString()}`}
+              color={themeColors.text}
+            />
+            <DetailRow
+              label="Payment"
+              value={activeTrip.paymentStatus ?? ""}
+              color={activeTrip.paymentStatus === "PAID" ? "#22C55E" : "#EF4444"}
+            />
+            <DetailRow
+              label="Notes"
+              value={activeTrip.notes ?? ""}
+              color={themeColors.text}
+            />
           </View>
 
           {activeTrip.status === "ACCEPTED" ? (
@@ -516,6 +626,13 @@ const createStyles = (themeColors: any) =>
 
     cardBody: { padding: 20 },
     rideId: { fontSize: 12, color: "#6B7280", marginBottom: 15 },
+    detailsBox: {
+      marginBottom: 20,
+      borderWidth: 1,
+      borderColor: themeColors.cardPrimary,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+    },
     timeline: { marginBottom: 25 },
     locationRow: { flexDirection: "row", alignItems: "center", zIndex: 2 },
     locationText: {

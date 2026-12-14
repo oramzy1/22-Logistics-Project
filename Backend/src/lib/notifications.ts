@@ -55,7 +55,7 @@ export const createNotification = async (
   });
   await Promise.all(
     admins.map((a) =>
-      createNotification(a.id, title, message, type as any, entityId),
+      createNotification(a.id, title, message, type, entityId),
     ),
   );
 }

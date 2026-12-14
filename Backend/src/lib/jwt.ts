@@ -1,0 +1,31 @@
+import jwt from "jsonwebtoken";
+
+export type AuthTokenPayload = { id: string; role: string };
+
+/** Roles a user may choose for themselves at sign-up. ADMIN is never self-assignable. */
+export const SELF_SIGNUP_ROLES = ["INDIVIDUAL", "BUSINESS", "DRIVER"] as const;
+export type SelfSignupRole = (typeof SELF_SIGNUP_ROLES)[number];
+export const toSelfSignupRole = (v: unknown, fallback: SelfSignupRole): SelfSignupRole =>
+  (SELF_SIGNUP_ROLES as readonly string[]).includes(v as string) ? (v as SelfSignupRole) : fallback;
+
+let warnedWeak = false;
+function secret(): string {
+  const s = process.env.JWT_SECRET;
+  // Fail closed: never fall back to a hard-coded secret.
+  if (!s) throw new Error("JWT_SECRET is not set");
+  if (s.length < 32 && !warnedWeak) {
+    warnedWeak = true;
+    console.warn("⚠️  JWT_SECRET is shorter than 32 characters - rotate it to a long random value.");
+  }
+  return s;
+}
+
+export const signAuthToken = (payload: AuthTokenPayload, expiresIn: string | number) =>
+  jwt.sign(payload, secret(), { expiresIn } as jwt.SignOptions);
+
+export const verifyAuthToken = (token: string): AuthTokenPayload => {
+  const decoded = jwt.verify(token, secret());
+  if (typeof decoded !== "object" || typeof decoded.id !== "string" || typeof decoded.role !== "string")
+    throw new Error("Malformed token");
+  return { id: decoded.id, role: decoded.role };
+};

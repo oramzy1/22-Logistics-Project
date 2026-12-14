@@ -1,3 +1,4 @@
+import { airportServiceLabel, multiDayTripLabel } from "./tripLabels";
 // // Backend/src/lib/email.service.ts
 // // Uses Brevo REST API (HTTPS port 443) instead of SMTP (port 587 - blocked on Render free tier)
 // import axios from 'axios';
@@ -127,7 +128,6 @@ export async function sendEmail(
 }
 
 export const sendVerificationEmail = async (email: string, code: string) => {
-  console.log(`\n📧 VERIFICATION CODE for ${email}: ${code}\n`);
   sendEmail(
     email,
     "Your 22Logistics Verification Code",
@@ -146,7 +146,6 @@ export const sendVerificationEmail = async (email: string, code: string) => {
 };
 
 export const sendPasswordResetEmail = async (email: string, code: string) => {
-  console.log(`\n📧 RESET CODE for ${email}: ${code}\n`);
   sendEmail(
     email,
     "Reset your 22Logistics password",
@@ -423,6 +422,14 @@ export const sendPromoEmail = async (
 };
 
 // ── Admin: New Booking Alert ──────────────────────────────────
+const escapeHtml = (v: unknown) =>
+  String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
 export const sendAdminNewBookingEmail = async (
   adminEmail: string,
   customerName: string,
@@ -433,24 +440,53 @@ export const sendAdminNewBookingEmail = async (
   scheduledAt: Date,
   totalAmount: number,
   rideType: string,
+  details?: {
+    airportService?: string | null;
+    multiDayTripType?: string | null;
+    duration?: string | null;
+    addOns?: string[];
+    fuelAddOnAmount?: number | null;
+    promoCode?: string | null;
+    discountAmount?: number | null;
+    outsidePH?: boolean | null;
+    notes?: string | null;
+  },
 ) => {
+  const d = details ?? {};
+  const addOnsText = d.addOns?.length ? d.addOns.join(", ") : "";
+  const airportText = airportServiceLabel(d.airportService);
+  const multiDayText = multiDayTripLabel(d.multiDayTripType);
+  // Values may contain customer-entered text (notes, addresses) - always escape.
+  const extraRow = (label: string, value?: string | null) =>
+    value
+      ? `<tr><td style="color:#6B7280;font-size:13px;padding:6px 0">${label}</td><td style="color:#111;font-weight:600">${escapeHtml(value)}</td></tr>`
+      : "";
+
   sendEmail(
     adminEmail,
     `📦 New Booking - ${trackingId}`,
     `
-    <div style="font-family:sans-serif;max-width:520px;margin:auto;padding:32px;border:1px solid #eee;border-radius:16px">
+    <div style="font-family:sans-serif;max-width:600px;margin:auto;padding:32px;border:1px solid #eee;border-radius:16px">
       ${emailHeader()}
       <h2 style="color:#0B1B2B">New Booking Received</h2>
       <div style="background:#F9F6F0;border-radius:12px;padding:20px;margin:20px 0">
         <table style="width:100%;border-collapse:collapse">
-          <tr><td style="color:#6B7280;font-size:13px;padding:6px 0;width:140px">Tracking ID</td><td style="color:#111;font-weight:600">${trackingId}</td></tr>
-          <tr><td style="color:#6B7280;font-size:13px;padding:6px 0">Customer</td><td style="color:#111;font-weight:600">${customerName}</td></tr>
+          <tr><td style="color:#6B7280;font-size:13px;padding:6px 0;width:160px">Tracking ID</td><td style="color:#111;font-weight:600">${trackingId}</td></tr>
+          <tr><td style="color:#6B7280;font-size:13px;padding:6px 0">Customer</td><td style="color:#111;font-weight:600">${escapeHtml(customerName)}</td></tr>
           <tr><td style="color:#6B7280;font-size:13px;padding:6px 0">Package</td><td style="color:#111;font-weight:600">${packageType}</td></tr>
-          <tr><td style="color:#6B7280;font-size:13px;padding:6px 0">Type</td><td style="color:#111;font-weight:600">${rideType}</td></tr>
-          <tr><td style="color:#6B7280;font-size:13px;padding:6px 0">Scheduled</td><td style="color:#111;font-weight:600">${new Date(scheduledAt).toLocaleString("en-GB")}</td></tr>
-          <tr><td style="color:#6B7280;font-size:13px;padding:6px 0">Pickup</td><td style="color:#111">${pickupAddress}</td></tr>
-          <tr><td style="color:#6B7280;font-size:13px;padding:6px 0">Dropoff</td><td style="color:#111">${dropoffAddress}</td></tr>
-          <tr><td style="color:#6B7280;font-size:13px;padding:6px 0">Amount</td><td style="color:#0B1B2B;font-weight:700;font-size:15px">₦${totalAmount.toLocaleString()}</td></tr>
+          ${extraRow("Airport Service", airportText)}
+          ${extraRow("Multi-Day Trip Type", multiDayText)}
+          ${extraRow("Duration", d.duration)}
+          <tr><td style="color:#6B7280;font-size:13px;padding:6px 0">Date</td><td style="color:#111;font-weight:600">${new Date(scheduledAt).toLocaleString("en-NG")}</td></tr>
+          <tr><td style="color:#6B7280;font-size:13px;padding:6px 0">Pick-up</td><td style="color:#111;font-weight:600">${escapeHtml(pickupAddress)}</td></tr>
+          <tr><td style="color:#6B7280;font-size:13px;padding:6px 0">Drop-off</td><td style="color:#111;font-weight:600">${escapeHtml(dropoffAddress)}</td></tr>
+          ${extraRow("Add-ons", addOnsText)}
+          ${d.fuelAddOnAmount ? extraRow("Fueling Add-on", `₦${d.fuelAddOnAmount.toLocaleString()}`) : ""}
+          ${d.promoCode ? `<tr><td style="color:#6B7280;font-size:13px;padding:6px 0">Promo (${escapeHtml(d.promoCode)})</td><td style="color:#16a34a;font-weight:600">-₦${(d.discountAmount ?? 0).toLocaleString()}</td></tr>` : ""}
+          ${d.outsidePH ? extraRow("Outside PH", "Yes") : ""}
+          ${extraRow("Notes", d.notes)}
+          <tr><td style="color:#6B7280;font-size:13px;padding:6px 0">Ride Type</td><td style="color:#111;font-weight:600">${rideType}</td></tr>
+          <tr><td style="padding:14px 0;color:#111827;font-weight:800;font-size:16px">Total Amount</td><td style="padding:14px 0;font-weight:900;font-size:18px;text-align:right">₦${totalAmount.toLocaleString()}</td></tr>
         </table>
       </div>
       <p style="color:#9CA3AF;font-size:12px;text-align:center">© 22Logistics Admin Alerts</p>
@@ -458,6 +494,7 @@ export const sendAdminNewBookingEmail = async (
     `,
   );
 };
+
 
 // ── Admin: Booking Status Update Alert ───────────────────────
 export const sendAdminBookingStatusEmail = async (

@@ -1,5 +1,6 @@
 
 // Driver/api/socket.service.ts
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { io, Socket } from "socket.io-client";
 
 const RAW_URL =
@@ -34,6 +35,12 @@ class SocketService {
     }
 
     this.socket = io(API_URL, {
+      // Server authenticates the handshake; re-evaluated on every (re)connect.
+      auth: (cb) => {
+        AsyncStorage.getItem("token")
+          .then((token) => cb({ token: token ?? "" }))
+          .catch(() => cb({ token: "" }));
+      },
       transports: ["websocket", "polling"],
       reconnection: true,
       reconnectionAttempts: Infinity,

@@ -18,7 +18,9 @@ import {
   useUpdateUserRole,
 } from "@/hooks/useAdminData";
 import { toast } from "sonner";
+import { serviceSummary } from "@/lib/tripLabels";
 
+import type { AdminBooking, AdminUserDetail, Paginated } from "@/types/api";
 interface UserDetailSheetProps {
   userId: string | null;
   open: boolean;
@@ -37,7 +39,7 @@ export function UserDetailSheet({
 
   const { data: user, isLoading } = useQuery({
     queryKey: ["user-detail", userId],
-    queryFn: () => api.get<any>(`/admin/users/${userId}`),
+    queryFn: () => api.get<AdminUserDetail>(`/admin/users/${userId}`),
     enabled: !!userId && open,
   });
 
@@ -45,7 +47,7 @@ export function UserDetailSheet({
   const { data: bookingsData } = useQuery({
     queryKey: ["user-bookings", userId, showAllBookings],
     queryFn: () =>
-      api.get<any>(
+      api.get<Paginated<"bookings", AdminBooking>>(
         `/admin/bookings?customerId=${userId}&limit=${showAllBookings ? 50 : 3}`,
       ),
     enabled: !!userId && open,
@@ -167,7 +169,7 @@ export function UserDetailSheet({
                 <p className="text-sm text-muted-foreground">No bookings yet</p>
               ) : (
                 <div className="space-y-2">
-                  {bookings.map((b: any) => (
+                  {bookings.map((b) => (
                     <div
                       key={b.id}
                       className="border border-border rounded-lg p-3 text-sm"
@@ -178,7 +180,7 @@ export function UserDetailSheet({
                         </span>
                         <StatusBadge status={b.status} />
                       </div>
-                      <p className="font-medium">{b.packageType ?? "-"}</p>
+                      <p className="font-medium">{serviceSummary(b)}</p>
                       <div className="flex items-center justify-between mt-1">
                         <span className="text-muted-foreground text-xs">
                           {new Date(b.createdAt).toLocaleDateString()}

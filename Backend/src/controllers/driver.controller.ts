@@ -2,6 +2,7 @@
 
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
+import { generateCode } from "../lib/ids";
 import { Request, Response } from "express";
 import {
   sendVerificationEmail,
@@ -13,17 +14,12 @@ import prisma from "../lib/prisma";
 import { AuthRequest } from "../middlewares/auth.middleware";
 import { createNotification, notifyAdmins } from "../lib/notifications";
 import { checkAndGrantMilestonePromo } from "../lib/promoMilestones";
+import { serviceSummary } from "../lib/tripLabels";
 import {
   sendAdminBookingStatusEmail,
   sendDriverStatusEmail,
 } from "../lib/email.service";
 
-const generateCode = () => {
-  const code = Math.floor(100000 + Math.random() * 900000).toString();
-  const hashed = crypto.createHash("sha256").update(code).digest("hex");
-  const expiry = new Date(Date.now() + 15 * 60 * 1000);
-  return { code, hashed, expiry };
-};
 
 // ── REGISTRATION ──────────────────────────────────────────────
 export const registerDriver = async (req: Request, res: Response) => {
@@ -665,14 +661,35 @@ export const assignDriverToBooking = async (
         .status(400)
         .json({ message: "Booking is not awaiting a driver" });
 
-    // Directly assign - no ride request needed when admin assigns
-    const updated = await prisma.booking.update({
-      where: { id: bookingId },
+    const driverBusy = await prisma.booking.findFirst({
+      where: {
+        driverId: driverProfile.userId,
+        status: { in: ["ACCEPTED", "ARRIVED", "IN_PROGRESS"] },
+      },
+      select: { id: true },
+    });
+    if (driverBusy)
+      return res
+        .status(409)
+        .json({ message: "This driver already has an active trip." });
+
+    // Atomic claim: only succeeds if nobody (another admin or a driver accepting
+    // from the pool) assigned the booking between the checks above and now.
+    const claimed = await prisma.booking.updateMany({
+      where: { id: bookingId, status: "AWAITING_DRIVER", driverId: null },
       data: {
         driverId: driverProfile.userId,
         status: "ACCEPTED",
         acceptedByDriverAt: new Date(),
       },
+    });
+    if (claimed.count === 0)
+      return res
+        .status(409)
+        .json({ message: "This booking was just assigned to another driver." });
+
+    const updated = await prisma.booking.findUniqueOrThrow({
+      where: { id: bookingId },
       include: {
         customer: { select: { name: true, phone: true } },
         driver: {
@@ -712,6 +729,15 @@ export const assignDriverToBooking = async (
       booking.customerId,
       "Driver Assigned!",
       `A driver has been assigned to your booking by the admin.`,
+      "DRIVER_ASSIGNED",
+      bookingId,
+    );
+
+    // Tell the driver what they've been assigned, not just that something changed.
+    await createNotification(
+      driverProfile.userId,
+      "New Trip Assigned",
+      `${serviceSummary(updated)} · ${new Date(updated.scheduledAt).toLocaleString("en-NG")} · Pickup: ${updated.pickupAddress}`,
       "DRIVER_ASSIGNED",
       bookingId,
     );

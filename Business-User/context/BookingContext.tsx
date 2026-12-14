@@ -37,7 +37,17 @@ export type Booking = {
   dropoffAddress: string;
   scheduledAt: string;
   packageType: string;
+  rideType?: string;
+  duration?: string | null;
+  airportService?: string | null;
+  multiDayTripType?: string | null;
+  expectedDropoffAt?: string | null;
+  pickupDate?: string | null;
+  pickupTime?: string | null;
+  outsidePH?: boolean | null;
   totalAmount: number;
+  promoCode?: string | null;
+  discountAmount?: number | null;
   status: BookingStatus;
   paymentStatus: "UNPAID" | "PAID";
   paymentRef: string;
@@ -83,6 +93,17 @@ type BookingContextType = {
   patchBooking: (booking: Booking) => void;
   createBooking: (payload: BookingPayload) => Promise<{
     booking: Booking;
+    /** Server-computed price breakdown (absent on older servers). */
+    pricing?: {
+      /** Every charge, itemised (absent on older servers). */
+      items?: { key: string; label: string; amount: number; detail?: string }[];
+      /** Sum of all items, before promo. */
+      subtotal: number;
+      interstateFee: number;
+      outOfLGAFee: number;
+      discountAmount: number;
+      totalAmount: number;
+    };
     payment: {
       authorizationUrl: string;
       accessCode: string;

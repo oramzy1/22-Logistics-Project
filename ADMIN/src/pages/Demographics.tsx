@@ -3,7 +3,20 @@ import { api } from '@/lib/api';
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { MapPin, User, Truck } from 'lucide-react';
 
-const DemoTable = ({ title, icon: Icon, data, col }: any) => (
+import type { LucideIcon } from 'lucide-react';
+import type { AddressCount, StopLeader, TripDemographics } from '@/types/api';
+type DemoRow = Partial<AddressCount & StopLeader>;
+const DemoTable = ({
+  title,
+  icon: Icon,
+  data,
+  col,
+}: {
+  title: string;
+  icon: LucideIcon;
+  data: DemoRow[];
+  col: string;
+}) => (
   <div className="bg-surface rounded-xl border border-border p-5">
     <div className="flex items-center gap-2 mb-4">
       <Icon className="h-4 w-4 text-accent" />
@@ -18,7 +31,7 @@ const DemoTable = ({ title, icon: Icon, data, col }: any) => (
         </tr>
       </thead>
       <tbody>
-        {data.map((r: any, i: number) => (
+        {data.map((r, i) => (
           <tr key={i} className="border-b border-border/50 last:border-0">
             <td className="py-2 text-muted-foreground">{i + 1}</td>
             <td className="py-2 font-medium truncate max-w-[240px]">{r.address ?? r.name ?? r.email}</td>
@@ -31,10 +44,10 @@ const DemoTable = ({ title, icon: Icon, data, col }: any) => (
 );
 
 const TripDemographics = () => {
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<TripDemographics | null>(null);
 
   useEffect(() => {
-    api.get('/admin/trips/demographics?limit=10').then(setData);
+    api.get<TripDemographics>('/admin/trips/demographics?limit=10').then(setData);
   }, []);
 
   if (!data) return <div className="p-8 text-muted-foreground">Loading...</div>;

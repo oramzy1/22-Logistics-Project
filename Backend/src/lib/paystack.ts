@@ -11,13 +11,23 @@ const paystackClient = axios.create({
 const API_URL =
   process.env.API_URL || "https://two2-logistics-project.onrender.com";
 
+/** `data` of POST /transaction/initialize */
+export type PaystackInitData = { authorization_url: string; access_code: string; reference: string };
+/** `data` of GET /transaction/verify/:reference (fields we use) */
+export type PaystackVerifyData = {
+  status: string; // "success" | "failed" | "abandoned" | ...
+  amount: number; // kobo
+  currency: string;
+  reference: string;
+};
+
 export const initializeTransaction = async (
   email: string,
   amountInKobo: number,
   metadata: object,
   reference: string,
   channels?: string[],
-) => {
+): Promise<PaystackInitData> => {
   const response = await paystackClient.post("/transaction/initialize", {
     email,
     amount: amountInKobo,
@@ -29,7 +39,7 @@ export const initializeTransaction = async (
   return response.data.data;
 };
 
-export const verifyTransaction = async (reference: string) => {
+export const verifyTransaction = async (reference: string): Promise<PaystackVerifyData> => {
   const response = await paystackClient.get(`/transaction/verify/${reference}`);
   return response.data.data;
 };

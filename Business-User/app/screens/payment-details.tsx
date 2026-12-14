@@ -11,6 +11,7 @@ import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system/legacy";
 import { Asset } from "expo-asset";
+import { airportServiceLabel, multiDayTripLabel } from "@/src/utils/tripLabels";
 
 function Row({
   label,
@@ -40,6 +41,10 @@ export default function PaymentHistoryScreen() {
   const extensions: TripExtension[] = booking?.extensions ?? [];
   const paidExtensions = extensions.filter((e) => e.paymentStatus === "PAID");
   const upgrade = booking?.upgrade;
+
+  const addOnsText = booking?.addOns?.join(", ") ?? "";
+  const airportServiceText = airportServiceLabel(booking?.airportService);
+  const multiDayTripTypeText = multiDayTripLabel(booking?.multiDayTripType);
 
   const handleDownload = async () => {
     try {
@@ -74,6 +79,42 @@ export default function PaymentHistoryScreen() {
               <td style="padding:10px 0;border-bottom:1px solid #F1F5F9;font-weight:700;text-align:right">${booking?.pickupAddress}</td></tr>
           <tr><td style="padding:10px 0;border-bottom:1px solid #F1F5F9;color:#6B7280">Drop-off</td>
               <td style="padding:10px 0;border-bottom:1px solid #F1F5F9;font-weight:700;text-align:right">${booking?.dropoffAddress}</td></tr>
+                ${
+            airportServiceText
+              ? `<tr><td style="padding:10px 0;border-bottom:1px solid #F1F5F9;color:#6B7280">Airport Service</td>
+              <td style="padding:10px 0;border-bottom:1px solid #F1F5F9;font-weight:700;text-align:right">${airportServiceText}</td></tr>`
+              : ""
+          }
+          ${
+            multiDayTripTypeText
+              ? `<tr><td style="padding:10px 0;border-bottom:1px solid #F1F5F9;color:#6B7280">Multi-Day Trip Type</td>
+              <td style="padding:10px 0;border-bottom:1px solid #F1F5F9;font-weight:700;text-align:right">${multiDayTripTypeText}</td></tr>`
+              : ""
+          }
+          ${
+            booking?.duration
+              ? `<tr><td style="padding:10px 0;border-bottom:1px solid #F1F5F9;color:#6B7280">Time Slot</td>
+              <td style="padding:10px 0;border-bottom:1px solid #F1F5F9;font-weight:700;text-align:right">${booking.duration}</td></tr>`
+              : ""
+          }
+          ${
+            addOnsText
+              ? `<tr><td style="padding:10px 0;border-bottom:1px solid #F1F5F9;color:#6B7280">Add-ons</td>
+              <td style="padding:10px 0;border-bottom:1px solid #F1F5F9;font-weight:700;text-align:right">${addOnsText}</td></tr>`
+              : ""
+          }
+          ${
+            booking?.discountAmount
+              ? `<tr><td style="padding:10px 0;border-bottom:1px solid #F1F5F9;color:#6B7280">Promo Discount${booking.promoCode ? ` (${booking.promoCode})` : ""}</td>
+              <td style="padding:10px 0;border-bottom:1px solid #F1F5F9;font-weight:700;text-align:right;color:#16a34a">-₦${booking.discountAmount.toLocaleString()}</td></tr>`
+              : ""
+          }
+          ${
+            booking?.notes
+              ? `<tr><td style="padding:10px 0;border-bottom:1px solid #F1F5F9;color:#6B7280">Notes</td>
+              <td style="padding:10px 0;border-bottom:1px solid #F1F5F9;font-weight:700;text-align:right">${booking.notes}</td></tr>`
+              : ""
+          }
                 ${
             booking?.fuelAddOnAmount
               ? `<tr><td style="padding:10px 0;border-bottom:1px solid #F1F5F9;color:#6B7280">Fueling Add-on</td>
@@ -246,19 +287,38 @@ ${
         <View style={styles.card}>
           <Row label="Schedule date" value={formattedDate} />
           <Row label="Schedule time" value={formattedTime} />
+          {airportServiceText ? (
+            <Row label="Airport Service" value={airportServiceText} />
+          ) : null}
+          {multiDayTripTypeText ? (
+            <Row label="Multi-Day Trip Type" value={multiDayTripTypeText} />
+          ) : null}
+          {booking.duration ? (
+            <Row label="Time Slot" value={booking.duration} />
+          ) : null}
           <Row label="Pick up location" value={booking.pickupAddress} />
           <Row label="Drop off location" value={booking.dropoffAddress} />
-          {booking.notes ? (
-            <Row
-              label="Add-ons selected"
-              value={booking.notes.replace("Interstate: ", "")}
-            />
+          {addOnsText ? (
+            <Row label="Add-ons selected" value={addOnsText} />
           ) : null}
-            {booking.fuelAddOnAmount ? (
+          {booking.notes ? (
+            <Row label="Notes" value={booking.notes.replace("Interstate: ", "")} />
+          ) : null}
+          {booking.fuelAddOnAmount ? (
             <Row
               label="Fueling Add-on"
               value={`₦${booking.fuelAddOnAmount.toLocaleString()}`}
             />
+          ) : null}
+          {booking.discountAmount ? (
+            <Row
+              label={`Promo${booking.promoCode ? ` (${booking.promoCode})` : ""}`}
+              value={`-₦${booking.discountAmount.toLocaleString()}`}
+              valueStyle={{ color: "#16a34a" }}
+            />
+          ) : null}
+          {booking.outsidePH ? (
+            <Row label="Outside PH" value="Yes" />
           ) : null}
           <Row
             label="Booking ID"

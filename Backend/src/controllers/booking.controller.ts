@@ -3,16 +3,31 @@
 import crypto from "crypto";
 import { Response } from "express";
 import { createNotification, notifyAdmins } from "../lib/notifications";
-import { initializeTransaction, verifyTransaction } from "../lib/paystack";
+import {
+  initializeTransaction,
+  PaystackInitData,
+  PaystackVerifyData,
+  verifyTransaction,
+} from "../lib/paystack";
+import { describeShortfall, isPaidInFull, toKobo } from "../lib/paymentAmount";
 import prisma from "../lib/prisma";
 import { AuthRequest } from "../middlewares/auth.middleware";
 import { getIO, emitToAdmin } from "../lib/socket";
 import { getFuelPrices, getPackagePrices } from "../lib/getPrices";
 import { sendAdminNewBookingEmail } from "../lib/email.service";
 import { checkAndGrantMilestonePromo } from "../lib/promoMilestones";
-import { computeBookingPrice, PricingError } from "../lib/pricing";
+import { computeBookingPrice, PriceItem, PricingError } from "../lib/pricing";
 import { calculatePromoDiscount, PromoError } from "../lib/promo";
 import { recordPromoUsage } from "./admin.controller";
+import { serviceSummary } from "../lib/tripLabels";
+import { generateTrackingId, isUniqueViolation } from "../lib/ids";
+import {
+  computeLocationFees,
+  LocationFeeError,
+  OUT_OF_LGA_FEE,
+  parseLegacyLocationNotes,
+} from "../lib/locationFees";
+import { getInterstateRateMap } from "../lib/interstateRates";
 
 
 const OPERATING_START_HOUR = 7;
@@ -57,7 +72,9 @@ export const createBooking = async (req: AuthRequest, res: Response) => {
       totalAmount: clientTotal,
       pickupDate,
       pickupTime,
-      outsidePH,
+      pickupLGA,
+      dropoffLGA,
+      interstateState,
        addOnKeys, fueling, customExtra, airportService,
        multiDayTripType, expectedDropoffAt, promoCode,
        multiDayCount,
@@ -153,11 +170,46 @@ if (rideHours) {
       throw e;
     }
 
+    // Location surcharges are computed here, never taken from the client.
+    // Older app builds only describe the locations in `notes`; parse that format.
+    let location;
+    try {
+      const hasStructured = [pickupLGA, dropoffLGA, interstateState].some((v) => v != null);
+      location = computeLocationFees(
+        hasStructured
+          ? { pickupLGA, dropoffLGA, interstateState }
+          : parseLegacyLocationNotes(notes),
+        await getInterstateRateMap(),
+        // Interstate surcharge is per day of a multi-day schedule.
+        packageType === "Multi-day" ? price.days : 1,
+      );
+    } catch (e) {
+      if (e instanceof LocationFeeError) return res.status(400).json({ message: e.message });
+      throw e;
+    }
+    const preDiscountTotal = price.subtotal + location.total;
+
+    // Everything the customer pays for, itemised (shown before payment).
+    const items: PriceItem[] = [...price.items];
+    if (location.interstateFee > 0) {
+      items.splice(1, 0, {
+        key: "interstate",
+        label: `Interstate: ${location.interstateState}`,
+        amount: location.interstateFee,
+        detail: `₦${location.interstateRatePerDay.toLocaleString("en-NG")}/day × ${location.interstateDays} day${location.interstateDays > 1 ? "s" : ""}`,
+      });
+    }
+    if (location.pickupOutside)
+      items.push({ key: "lga:pickup", label: `Pick-up outside PH (${location.pickupOutside})`, amount: OUT_OF_LGA_FEE });
+    if (location.dropoffOutside)
+      items.push({ key: "lga:dropoff", label: `Drop-off outside PH (${location.dropoffOutside})`, amount: OUT_OF_LGA_FEE });
+
     let discountAmount = 0;
     let appliedPromo: string | null = null;
     if (promoCode) {
       try {
-        const r = await calculatePromoDiscount(promoCode, customerId, price.subtotal);
+        // Same base the app's promo preview uses (/promo/validate gets the full total).
+        const r = await calculatePromoDiscount(promoCode, customerId, preDiscountTotal);
         discountAmount = r.discountAmount;
         appliedPromo = r.code;
       } catch (e) {
@@ -166,33 +218,34 @@ if (rideHours) {
       }
     }
 
-    const serverTotal = price.subtotal - discountAmount;
-    let finalAmount = serverTotal;
-    if (outsidePH) {
-      // Interstate / out-of-LGA fees are still client-supplied (see "other issues" below),
-      // but the client can no longer go below what the server knows it costs.
-      if (!clientTotal || clientTotal < serverTotal)
-        return res.status(400).json({ message: "Price mismatch. Please refresh prices and try again." });
-      finalAmount = clientTotal;
+    // The server total is what gets charged; the app shows it on the
+    // confirmation screen before payment. A differing client total is only logged.
+    const finalAmount = preDiscountTotal - discountAmount;
+    if (clientTotal != null && Math.round(Number(clientTotal)) !== Math.round(finalAmount)) {
+      console.warn(
+        `Booking price differs from app (customer ${customerId}): app ₦${clientTotal}, server ₦${finalAmount}`,
+      );
     }
 
     const paymentRef = `22LOG-${Date.now()}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
 
-    // ── UTILITY: Generate Unique Tracking ID ──
-    // e.g. LOG-849201
-    const trackingId = `LOG-${Math.random().toString().substring(2, 8)}`;
+    // Unique, CSPRNG tracking id, e.g. LOG-48213907
+    let trackingId = await generateTrackingId();
 
-    let paystackData: any;
+    let paystackData: PaystackInitData;
     try {
       paystackData = await initializeTransaction(
         customer.email,
-        Math.round(finalAmount * 100),
+        toKobo(finalAmount),
         { customerId, packageType },
         paymentRef,
         ["card"],
       );
-    } catch (paystackError: any) {
-      console.error("Paystack init failed:", paystackError?.message);
+    } catch (paystackError) {
+      console.error(
+        "Paystack init failed:",
+        paystackError instanceof Error ? paystackError.message : paystackError,
+      );
       return res.status(502).json({ message: "Payment gateway unavailable." });
     }
 
@@ -204,8 +257,7 @@ if (rideHours) {
       // const fuelAddOnAmount = hasFuelAddOn ? (FUEL_PRICES[packageType] ?? 0) : null;
 
 
-    // Create booking
-    const booking = await prisma.booking.create({
+    const insertBooking = () => prisma.booking.create({
       data: {
         customerId,
         pickupAddress,
@@ -225,7 +277,7 @@ if (rideHours) {
         trackingId,
         pickupDate,
         pickupTime,
-        outsidePH: outsidePH || false,
+        outsidePH: location.outsidePH,
         addOns: price.labels,
         rideType,
         fuelAddOnAmount: price.fuelAddOnAmount,
@@ -236,6 +288,15 @@ if (rideHours) {
         discountAmount,
       },
     });
+    // The pre-check can race with a concurrent booking; the unique index decides.
+    let booking;
+    try {
+      booking = await insertBooking();
+    } catch (e) {
+      if (!isUniqueViolation(e, "trackingId")) throw e;
+      trackingId = await generateTrackingId();
+      booking = await insertBooking();
+    }
 
     await prisma.booking.update({
       where: { id: booking.id },
@@ -244,6 +305,14 @@ if (rideHours) {
 
     res.status(201).json({
       booking,
+      pricing: {
+        items,
+        subtotal: preDiscountTotal,
+        interstateFee: location.interstateFee,
+        outOfLGAFee: location.outOfLGAFee,
+        discountAmount,
+        totalAmount: finalAmount,
+      },
       payment: {
         authorizationUrl: paystackData.authorization_url,
         accessCode: paystackData.access_code,
@@ -387,20 +456,14 @@ export const verifyPayment = async (req: AuthRequest, res: Response) => {
   try {
     const { reference } = req.params;
 
-    console.log("🔍 Verify called with reference:", reference);
 
     const booking = await prisma.booking.findFirst({
       where: {
         OR: [{ paymentRef: reference }, { id: reference }],
+        customerId: req.user!.id,
       },
       include: { customer: { select: { name: true } } },
     });
-    console.log("📦 Booking found:", booking?.id ?? "NOT FOUND");
-    console.log("📋 All payment refs in DB:");
-    //   const allRefs = await prisma.booking.findMany({
-    //   select: { paymentRef: true, id: true, paymentStatus: true }
-    // });
-    // console.log(allRefs);
 
     if (!booking) return res.status(404).json({ message: "Booking not found" });
 
@@ -416,10 +479,9 @@ export const verifyPayment = async (req: AuthRequest, res: Response) => {
     }
 
     // Retry verifying with Paystack up to 5 times with backoff
-    let paystackData: any = null;
+    let paystackData: PaystackVerifyData | null = null;
     for (let attempt = 1; attempt <= 5; attempt++) {
       paystackData = await verifyTransaction(booking.paymentRef); // no const here - assign to outer variable
-      console.log(`Verify attempt ${attempt}:`, paystackData.status);
 
       if (paystackData.status === "success") break;
 
@@ -429,64 +491,15 @@ export const verifyPayment = async (req: AuthRequest, res: Response) => {
     }
 
     if (paystackData?.status === "success") {
-      const updated = await prisma.booking.update({
-        where: { id: booking.id },
-        data: { paymentStatus: "PAID", status: "AWAITING_DRIVER" },
-        include: {
-          customer: { select: { name: true, email: true } },
-        },
-      });
-            if (updated.promoCode)
-        await recordPromoUsage(updated.promoCode, updated.customerId, updated.id, updated.discountAmount ?? 0);
-
-      try {
-        getIO()
-          .to("drivers:available")
-          .emit("ride:new_request", { booking: updated });
-      } catch (err) {
-        console.log("Socket emit failed:", err);
+      if (!isPaidInFull(paystackData, booking.totalAmount)) {
+        console.error(`Booking ${booking.id} amount mismatch: ${describeShortfall(paystackData, booking.totalAmount)}`);
+        return res.status(400).json({ message: "Payment amount does not match the booking total." });
       }
-
-      emitToAdmin("admin:new_booking", {
-        bookingId: updated.id,
-        amount: updated.totalAmount,
-        rideType: updated.rideType,
-        customerName: booking.customer?.name, // need to include customer in findFirst
-      });
-
-      const admins = await prisma.user.findMany({
-        where: { role: "ADMIN", isActive: true },
-        select: { email: true },
-      });
-      admins.forEach((a) =>
-        sendAdminNewBookingEmail(
-          a.email,
-          updated.customer?.name ?? "Customer",
-          updated.trackingId ?? updated.id,
-          updated.packageType ?? "-",
-          updated.pickupAddress,
-          updated.dropoffAddress,
-          updated.scheduledAt,
-          updated.totalAmount,
-          updated.rideType,
-        ),
-      );
-
-      await notifyAdmins(
-        "New Booking Payment",
-        `₦${updated.totalAmount?.toLocaleString()} · ${updated.rideType}${booking.customer?.name ? ` from ${booking.customer.name}` : ""}`,
-        "NEW_BOOKING",
-        updated.id,
-      );
-
-      await createNotification(
-        booking.customerId,
-        "Payment Confirmed",
-        `Your payment for ${booking.packageType} was successful. A driver will be assigned shortly.`,
-        "PAYMENT_CONFIRMED",
-        booking.id,
-      );
-
+      const updated = await finalizeBookingPayment(booking.id);
+      if (!updated) {
+        const current = await prisma.booking.findUnique({ where: { id: booking.id } });
+        return res.json({ message: "Payment already verified", booking: current });
+      }
       return res.json({ message: "Payment verified", booking: updated });
     }
 
@@ -503,6 +516,98 @@ export const verifyPayment = async (req: AuthRequest, res: Response) => {
     res.status(500).json({ message: "Server error", error });
   }
 }; 
+
+/**
+ * Moves a booking from UNPAID to PAID/AWAITING_DRIVER and runs the post-payment
+ * lifecycle: driver pool dispatch, promo usage, admin alerts, customer notification.
+ * Idempotent: shared by the in-app verify endpoint and the Paystack webhook, and only
+ * the call that performs the UNPAID -> PAID transition runs side effects.
+ * Returns the updated booking, or null if it was already finalized.
+ */
+export async function finalizeBookingPayment(bookingId: string) {
+  const claimed = await prisma.booking.updateMany({
+    where: { id: bookingId, paymentStatus: "UNPAID" },
+    data: { paymentStatus: "PAID", status: "AWAITING_DRIVER" },
+  });
+  if (claimed.count === 0) return null;
+
+  const updated = await prisma.booking.findUniqueOrThrow({
+    where: { id: bookingId },
+    include: {
+      customer: { select: { name: true, email: true } },
+    },
+  });
+  const service = serviceSummary(updated);
+
+  if (updated.promoCode)
+    await recordPromoUsage(updated.promoCode, updated.customerId, updated.id, updated.discountAmount ?? 0);
+
+  try {
+    // Full booking row (incl. airportService / multiDayTripType / duration) goes to drivers.
+    getIO()
+      .to("drivers:available")
+      .emit("ride:new_request", { booking: updated });
+  } catch (err) {
+    console.log("Socket emit failed:", err);
+  }
+
+  emitToAdmin("admin:new_booking", {
+    bookingId: updated.id,
+    amount: updated.totalAmount,
+    rideType: updated.rideType,
+    packageType: updated.packageType,
+    airportService: updated.airportService,
+    multiDayTripType: updated.multiDayTripType,
+    service,
+    customerName: updated.customer?.name,
+  });
+
+  const admins = await prisma.user.findMany({
+    where: { role: "ADMIN", isActive: true },
+    select: { email: true },
+  });
+  admins.forEach((a) =>
+    sendAdminNewBookingEmail(
+      a.email,
+      updated.customer?.name ?? "Customer",
+      updated.trackingId ?? updated.id,
+      updated.packageType ?? "-",
+      updated.pickupAddress,
+      updated.dropoffAddress,
+      updated.scheduledAt,
+      updated.totalAmount,
+      updated.rideType,
+      {
+        airportService: updated.airportService,
+        multiDayTripType: updated.multiDayTripType,
+        duration: updated.duration,
+        addOns: updated.addOns,
+        fuelAddOnAmount: updated.fuelAddOnAmount,
+        promoCode: updated.promoCode,
+        discountAmount: updated.discountAmount,
+        outsidePH: updated.outsidePH,
+        notes: updated.notes,
+      },
+    ),
+  );
+
+  await notifyAdmins(
+    "New Booking Payment",
+    `₦${updated.totalAmount?.toLocaleString()} · ${service} · ${updated.rideType}${updated.customer?.name ? ` from ${updated.customer.name}` : ""}`,
+    "NEW_BOOKING",
+    updated.id,
+  );
+
+  await createNotification(
+    updated.customerId,
+    "Payment Confirmed",
+    `Your payment for ${service} was successful. A driver will be assigned shortly.`,
+    "PAYMENT_CONFIRMED",
+    updated.id,
+  );
+
+  return updated;
+}
 
 export const reinitializePayment = async (req: AuthRequest, res: Response) => {
   try {
@@ -529,7 +634,7 @@ export const reinitializePayment = async (req: AuthRequest, res: Response) => {
 
     const paystackData = await initializeTransaction(
       booking.customer.email,
-      booking.totalAmount * 100,
+      toKobo(booking.totalAmount),
       {
         bookingId: booking.id,
         customerId: booking.customerId,

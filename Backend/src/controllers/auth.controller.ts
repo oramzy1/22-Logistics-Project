@@ -1,8 +1,10 @@
 import { Role } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
+import { generateCode } from "../lib/ids";
 import { Request, Response } from "express";
-import jwt from "jsonwebtoken";
+import { signAuthToken, toSelfSignupRole } from "../lib/jwt";
+import { verifyAppleIdentityToken } from "../lib/appleAuth";
 import {
   sendPasswordResetEmail,
   sendVerificationEmail,
@@ -19,12 +21,6 @@ const ALLOWED_GOOGLE_CLIENT_IDS = [
   process.env.GOOGLE_CLIENT_ID_DRIVER_APP,
 ].filter(Boolean) as string[];
 
-const generateCode = () => {
-  const code = Math.floor(100000 + Math.random() * 900000).toString();
-  const hashed = crypto.createHash("sha256").update(code).digest("hex");
-  const expiry = new Date(Date.now() + 15 * 60 * 1000); // 15 min
-  return { code, hashed, expiry };
-};
 
 export const register = async (
   req: Request & { file?: Express.Multer.File },
@@ -32,9 +28,8 @@ export const register = async (
 ) => {
   try {
     const { role } = req.body;
-    const userRole = Object.values(Role).includes(role as Role)
-      ? (role as Role)
-      : "INDIVIDUAL";
+    // ADMIN can never be self-assigned at registration.
+    const userRole: Role = toSelfSignupRole(role, "INDIVIDUAL");
 
     if (userRole === "BUSINESS") {
       const {
@@ -224,11 +219,7 @@ export const login = async (req: Request, res: Response) => {
       return res.status(400).json({ message: "Invalid credentials" });
     }
 
-    const token = jwt.sign(
-      { id: user.id, role: user.role },
-      process.env.JWT_SECRET || "secret",
-      { expiresIn: "1d" },
-    );
+    const token = signAuthToken({ id: user.id, role: user.role }, "1d");
 
     res.json({
       token,
@@ -256,16 +247,9 @@ export const verifyEmail = async (req: Request, res: Response) => {
   try {
     const { email, code } = req.body;
     const normalizedEmail = email.trim().toLowerCase();
-    console.log("Verifying:", { email, code }); // ← add
 
     const hashed = crypto.createHash("sha256").update(code).digest("hex");
-    console.log("Hashed code:", hashed); // ← add
 
-    // Check what's actually in the DB for this user
-    const userCheck = await prisma.user.findUnique({ where: { email } });
-    console.log("DB token:", userCheck?.verificationToken); // ← add
-    console.log("DB expiry:", userCheck?.verificationExpiry); // ← add
-    console.log("Token match:", userCheck?.verificationToken === hashed); // ← add
 
     const user = await prisma.user.findFirst({
       where: {
@@ -455,8 +439,10 @@ export const googleAuth = async (req: Request, res: Response) => {
 
       // Register mode: create with explicit role
       const role: Role =
-        (explicitRole as Role) ??
-        (appType === "driver-app" ? "DRIVER" : "INDIVIDUAL");
+        toSelfSignupRole(
+          explicitRole,
+          appType === "driver-app" ? "DRIVER" : "INDIVIDUAL",
+        );
 
       user = await prisma.user.create({
         data: {
@@ -478,11 +464,7 @@ export const googleAuth = async (req: Request, res: Response) => {
       } catch {}
     }
 
-    const token = jwt.sign(
-      { id: user.id, role: user.role },
-      process.env.JWT_SECRET || "secret",
-      { expiresIn: "1d" },
-    );
+    const token = signAuthToken({ id: user.id, role: user.role }, "1d");
 
     // Flags the frontend on what additional steps are needed
     const needsLicenseUpload =
@@ -529,10 +511,12 @@ export const appleAuth = async (req: Request, res: Response) => {
     if (!identityToken)
       return res.status(400).json({ message: "Missing identity token" });
 
-    // Decode Apple JWT - in production verify with Apple's public keys via jwks-rsa
-    const decoded = jwt.decode(identityToken) as any;
-    if (!decoded?.email && !decoded?.sub) {
-      return res.status(400).json({ message: "Invalid Apple token" });
+    // Verify signature, issuer, audience and expiry against Apple's public keys.
+    let decoded: { sub: string; email?: string };
+    try {
+      decoded = await verifyAppleIdentityToken(identityToken);
+    } catch {
+      return res.status(401).json({ message: "Invalid Apple token" });
     }
 
     // Apple may hide real email after first sign-in - fall back to sub-based placeholder
@@ -585,8 +569,10 @@ export const appleAuth = async (req: Request, res: Response) => {
       }
 
       const role: Role =
-        (explicitRole as Role) ??
-        (appType === "driver-app" ? "DRIVER" : "INDIVIDUAL");
+        toSelfSignupRole(
+          explicitRole,
+          appType === "driver-app" ? "DRIVER" : "INDIVIDUAL",
+        );
 
       user = await prisma.user.create({
         data: {
@@ -607,11 +593,7 @@ export const appleAuth = async (req: Request, res: Response) => {
       } catch {}
     }
 
-    const token = jwt.sign(
-      { id: user.id, role: user.role },
-      process.env.JWT_SECRET || "secret",
-      { expiresIn: "1d" },
-    );
+    const token = signAuthToken({ id: user.id, role: user.role }, "1d");
 
     const needsLicenseUpload =
       user.role === "DRIVER" && !user.driverProfile?.licenseImageUrl;

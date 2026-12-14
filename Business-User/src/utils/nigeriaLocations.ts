@@ -11,7 +11,8 @@ export const OUT_OF_LGA_FEE = 3000;
 
 export const STANDARD_SERVICE_LGAS = PH_LGAS;
 
-// All 36 states + FCT, excluding Rivers, priced by road distance from PH
+// Offline fallback only (per-day rates). Live rates come from the admin dashboard
+// via GET /admin/public/interstate-rates; the server prices from its own table.
 export const INTERSTATE_STATES: { label: string; price: number }[] = [
   { label: 'Abia', price: 27000 },
   { label: 'Adamawa', price: 110000 },

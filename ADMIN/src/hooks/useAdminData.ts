@@ -1,11 +1,23 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import type {
+  AddOn,
+  AdminBooking,
+  AdminDriver,
+  AdminUser,
+  AppSetting,
+  InterstateRate,
+  ChartData,
+  DashboardStats,
+  Paginated,
+  Promo,
+} from "@/types/api";
  
 // ── Dashboard ───────────────────────────────────────────────────
 export const useDashboard = () =>
   useQuery({
     queryKey: ["dashboard"],
-    queryFn: () => api.get<any>("/admin/dashboard"),
+    queryFn: () => api.get<DashboardStats>("/admin/dashboard"),
     refetchInterval: 30000,
   });
 
@@ -13,16 +25,11 @@ export const useChartData = (period: string, rideType: string) =>
   useQuery({
     queryKey: ["charts", period, rideType],
     queryFn: () =>
-      api.get<any>(`/admin/charts?period=${period}&rideType=${rideType}`),
+      api.get<ChartData>(`/admin/charts?period=${period}&rideType=${rideType}`),
     refetchInterval: 60000,
   });
 
 // ── Bookings ────────────────────────────────────────────────────
-// export const useBookings = (params: Record<string, string> = {}) => {
-//   const qs = new URLSearchParams(params).toString();
-//   return useQuery({ queryKey: ['bookings', params], queryFn: () => api.get<any>(`/admin/bookings?${qs}`) });
-// };
-
 export const useBookings = (params: Record<string, string> = {}) => {
   const cleaned = Object.fromEntries(
     Object.entries(params).filter(([_, v]) => v !== "" && v !== undefined),
@@ -30,7 +37,7 @@ export const useBookings = (params: Record<string, string> = {}) => {
   const qs = new URLSearchParams(cleaned).toString();
   return useQuery({
     queryKey: ["bookings", params],
-    queryFn: () => api.get<any>(`/admin/bookings?${qs}`),
+    queryFn: () => api.get<Paginated<"bookings", AdminBooking>>(`/admin/bookings?${qs}`),
   });
 };
 
@@ -47,11 +54,6 @@ export const useCancelBooking = () => {
 };
 
 // ── Drivers ─────────────────────────────────────────────────────
-// export const useDrivers = (params: Record<string, string> = {}) => {
-//   const qs = new URLSearchParams(params).toString();
-//   return useQuery({ queryKey: ['drivers', params], queryFn: () => api.get<any>(`/admin/drivers?${qs}`) });
-// };
-
 export const useDrivers = (params: Record<string, string> = {}) => {
   const cleaned = Object.fromEntries(
     Object.entries(params).filter(([_, v]) => v !== "" && v !== undefined),
@@ -59,7 +61,7 @@ export const useDrivers = (params: Record<string, string> = {}) => {
   const qs = new URLSearchParams(cleaned).toString();
   return useQuery({
     queryKey: ["drivers", params],
-    queryFn: () => api.get<any>(`/admin/drivers?${qs}`),
+    queryFn: () => api.get<Paginated<"drivers", AdminDriver>>(`/admin/drivers?${qs}`),
   });
 };
 
@@ -94,15 +96,10 @@ export const useAssignDriver = () => {
 export const useAvailableDrivers = () =>
   useQuery({
     queryKey: ["available-drivers"],
-    queryFn: () => api.get<any>("/admin/drivers/available"),
+    queryFn: () => api.get<AdminDriver[]>("/admin/drivers/available"),
   });
 
 // ── Users ────────────────────────────────────────────────────────
-// export const useUsers = (params: Record<string, string> = {}) => {
-//   const qs = new URLSearchParams(params).toString();
-//   return useQuery({ queryKey: ['users', params], queryFn: () => api.get<any>(`/admin/users?${qs}`) });
-// };
-
 export const useUsers = (params: Record<string, string> = {}) => {
   const cleaned = Object.fromEntries(
     Object.entries(params).filter(([_, v]) => v !== "" && v !== undefined),
@@ -110,7 +107,7 @@ export const useUsers = (params: Record<string, string> = {}) => {
   const qs = new URLSearchParams(cleaned).toString();
   return useQuery({
     queryKey: ["users", params],
-    queryFn: () => api.get<any>(`/admin/users?${qs}`),
+    queryFn: () => api.get<Paginated<"users", AdminUser>>(`/admin/users?${qs}`),
   });
 };
 
@@ -151,7 +148,7 @@ export const useDeleteUser = () => {
 export const useSettings = () =>
   useQuery({
     queryKey: ["settings"],
-    queryFn: () => api.get<any[]>("/admin/settings"),
+    queryFn: () => api.get<AppSetting[]>("/admin/settings"),
   });
 
 export const useUpdateSettings = () => {
@@ -167,16 +164,9 @@ export const useUpdateSettings = () => {
 export const usePromos = () =>
   useQuery({
     queryKey: ["promos"],
-    queryFn: () => api.get<any[]>("/admin/promos"),
+    queryFn: () => api.get<Promo[]>("/admin/promos"),
   });
  
-// export const useCreatePromo = () => {
-//   const qc = useQueryClient();
-//   return useMutation({
-//     mutationFn: (body: any) => api.post('/admin/promos', body),
-//     onSuccess: () => qc.invalidateQueries({ queryKey: ['promos'] }),
-//   });
-// };
 
 export const useTogglePromo = () => {
   const qc = useQueryClient();
@@ -187,9 +177,9 @@ export const useTogglePromo = () => {
 };
 
 export const useAddOns = () =>
-  useQuery({ queryKey: ["admin-addons"], queryFn: () => ( api.get("/admin/addons")) });
+  useQuery({ queryKey: ["admin-addons"], queryFn: () => api.get<AddOn[]>("/admin/addons") });
 
-const useAddOnMutation = <T,>(fn: (v: T) => Promise<any>) => {
+const useAddOnMutation = <T,>(fn: (v: T) => Promise<unknown>) => {
   const qc = useQueryClient();
   return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-addons"] }) });
 };
@@ -198,10 +188,22 @@ export const useUpdateAddOn = () =>
   useAddOnMutation(({ id, ...b }: { id: string; label?: string; price?: number; isActive?: boolean }) => api.patch(`/admin/addons/${id}`, b));
 export const useDeleteAddOn = () => useAddOnMutation((id: string) => api.delete(`/admin/addons/${id}`));
 
+export const useInterstateRates = () =>
+  useQuery({ queryKey: ["admin-interstate-rates"], queryFn: () => api.get<InterstateRate[]>("/admin/interstate-rates") });
+
+const useInterstateMutation = <T,>(fn: (v: T) => Promise<unknown>) => {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-interstate-rates"] }) });
+};
+export const useSaveInterstateRate = () =>
+  useInterstateMutation((b: InterstateRate) => api.put("/admin/interstate-rates", b));
+export const useDeleteInterstateRate = () =>
+  useInterstateMutation((state: string) => api.delete(`/admin/interstate-rates/${encodeURIComponent(state)}`));
+
 export const useBookingStats = () =>
   useQuery({
     queryKey: ["booking-stats"],
-    queryFn: () => api.get<any>("/admin/dashboard"),
+    queryFn: () => api.get<DashboardStats>("/admin/dashboard"),
   });
 
 export function useCreatePromo() {
@@ -263,7 +265,7 @@ export function useUserMilestones(params?: Record<string, string>) {
   return useQuery({
     queryKey: ["user-milestones", params],
     queryFn: () =>
-      api.get<{ users: any[]; total: number }>(`/admin/users?${qs}`),
+      api.get<Paginated<"users", AdminUser>>(`/admin/users?${qs}`),
     staleTime: 30_000,
   });
 }

@@ -7,6 +7,7 @@ import { useBookings, useBookingStats } from "@/hooks/useAdminData";
 import { useState } from "react";
 import { DateRangeFilter } from "@/components/dashboard/DateRangeFilter";
 import { exportCSV } from "@/lib/export";
+import { serviceSummary } from "@/lib/tripLabels";
 
 const fmt = (n: number) =>
   n >= 1_000_000 ? `₦${(n / 1_000_000).toFixed(1)}M` : `₦${n.toLocaleString()}`;
@@ -103,11 +104,11 @@ const Payment = () => {
         "Payment Status",
         "Date",
       ],
-      bookings.map((b: any) => [
+      bookings.map((b) => [
         b.trackingId ?? b.id,
         b.customer?.name,
         b.rideType,
-        b.packageType,
+        serviceSummary(b),
         `₦${b.totalAmount?.toLocaleString()}`,
         b.paymentStatus,
         new Date(b.createdAt).toLocaleString(),
@@ -262,7 +263,7 @@ const Payment = () => {
                   </td>
                 </tr>
               ) : (
-                bookings.map((b: any, i: number) => (
+                bookings.map((b, i) => (
                   <tr
                     key={b.id}
                     className="border-b border-border/60 last:border-0"
@@ -284,7 +285,7 @@ const Payment = () => {
                       </div>
                     </td>
                     <td className="py-3 text-muted-foreground">{b.rideType}</td>
-                    <td className="py-3">{b.packageType ?? "-"}</td>
+                    <td className="py-3">{serviceSummary(b)}</td>
                     <td className="py-3 font-medium">
                       ₦{b.totalAmount?.toLocaleString()}
                     </td>

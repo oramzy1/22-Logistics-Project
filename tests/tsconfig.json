@@ -7,7 +7,14 @@
     "strict": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
-  "include": ["helpers", "scripts", "smoke"]
+  "include": [
+    "helpers",
+    "scripts",
+    "smoke",
+    "unit"
+  ]
 }

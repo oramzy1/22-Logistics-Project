@@ -1,10 +1,14 @@
 import prisma from "./prisma";
+import { airportServiceLabel } from "./tripLabels";
 import { getAirportPrices, getCustomExtraPrice, getFuelPrices, getPackagePrices, getUpgradePrice, getAirportFuelPrices } from "./getPrices";
 
 export const AIRPORT_SERVICES = ["AIRPORT_PICKUP", "AIRPORT_DROPOFF", "AIRPORT_ROUND_TRIP"] as const;
 export type AirportService = (typeof AIRPORT_SERVICES)[number];
-export const isAirportService = (v: any): v is AirportService => AIRPORT_SERVICES.includes(v);
+export const isAirportService = (v: unknown): v is AirportService =>
+  (AIRPORT_SERVICES as readonly unknown[]).includes(v);
 export class PricingError extends Error {}
+
+export type PriceItem = { key: string; label: string; amount: number; detail?: string };
 
 export async function computeBookingPrice(i: {
   packageType: string; airportService?: string; addOnKeys?: string[]; fueling?: boolean; customExtra?: string; multiDayCount?: number;
@@ -12,7 +16,7 @@ export async function computeBookingPrice(i: {
   const isAirport = i.packageType === "Airport Schedule";
   const isMulti = i.packageType === "Multi-day";
 
-  let base = 0; 
+  let base = 0;
   if (isAirport) {
     if (!isAirportService(i.airportService)) throw new PricingError("Please select an airport service");
     base = (await getAirportPrices())[i.airportService] ?? 0;
@@ -21,16 +25,18 @@ export async function computeBookingPrice(i: {
   }
   if (!base) throw new PricingError("Invalid package type or custom pricing required");
 
-    if (isMulti) {
-      const days = Number(i.multiDayCount);
-      if (!Number.isInteger(days) || days < 1 || days > 14)
-        throw new PricingError("Please select a valid number of days (1-14)");
-      base *= days;
-    }
+  const basePerDay = base;
+  let days = 1;
+  if (isMulti) {
+    days = Number(i.multiDayCount);
+    if (!Number.isInteger(days) || days < 1 || days > 14)
+      throw new PricingError("Please select a valid number of days (1-14)");
+    base *= days;
+  }
 
   const keys = Array.from(new Set(i.addOnKeys ?? []));
   const catalog = keys.length
-    ? await prisma.addOn.findMany({ where: { key: { in: keys }, isActive: true } })
+    ? await prisma.addOn.findMany({ where: { key: { in: keys }, isActive: true }, orderBy: { sortOrder: "asc" } })
     : [];
   if (catalog.length !== keys.length) throw new PricingError("One or more selected add-ons are no longer available");
   const addOnsTotal = catalog.reduce((s, a) => s + a.price, 0);
@@ -45,13 +51,33 @@ export async function computeBookingPrice(i: {
   const custom = i.customExtra?.trim().slice(0, 15) ?? "";
   const customPrice = custom ? await getCustomExtraPrice() : 0;
 
+  const fuelLabel = isAirport ? "Fueling (Included)" : "Fueling (Pre-paid)";
+  const baseLabel = isAirport
+    ? `${airportServiceLabel(i.airportService) || "Airport"} rate`
+    : isMulti
+      ? "Multi-day rate"
+      : `${i.packageType} rate`;
+
+  // Line items shown to the customer before payment (the subtotal breakdown).
+  const items: PriceItem[] = [
+    {
+      key: "base",
+      label: baseLabel,
+      amount: base,
+      ...(isMulti ? { detail: `₦${basePerDay.toLocaleString("en-NG")}/day × ${days} day${days > 1 ? "s" : ""}` } : {}),
+    },
+    ...catalog.map((a) => ({ key: `addon:${a.key}`, label: a.label, amount: a.price })),
+    ...(includeFuel ? [{ key: "fuel", label: fuelLabel, amount: fuel }] : []),
+    ...(custom ? [{ key: "custom", label: `Other: ${custom}`, amount: customPrice }] : []),
+  ];
+
   return {
-    base, addOnsTotal, fuel, customPrice,
+    base, basePerDay, days, addOnsTotal, fuel, customPrice, items,
     subtotal: base + addOnsTotal + fuel + customPrice,
     fuelAddOnAmount: includeFuel ? fuel : null,
     labels: [
       ...catalog.map((a) => a.label),
-      includeFuel ? (isAirport ? "Fueling (Included)" : "Fueling (Pre-paid)") : null,
+      includeFuel ? fuelLabel : null,
       custom || null,
     ].filter((v): v is string => !!v),
   };

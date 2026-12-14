@@ -8,6 +8,13 @@ import {
   mediaDevices,
   MediaStream,
 } from "react-native-webrtc";
+
+// react-native-webrtc's RTCPeerConnection extends a bundled event-target-shim
+// whose types don't resolve under our TS config; the method exists at runtime.
+type PeerConnectionEvents = {
+  addEventListener(type: string, listener: (event: any) => void): void;
+};
+const pcEvents = (pc: RTCPeerConnection) => pc as unknown as PeerConnectionEvents;
 import { Audio } from "expo-av";
 import { socketService } from "@/api/socket.service";
 
@@ -193,7 +200,7 @@ export function useWebRTCCall() {
     const peerConnection = new RTCPeerConnection(ICE_SERVERS);
 
     // react-native-webrtc uses addEventListener, not property assignment
-    peerConnection.addEventListener("icecandidate", (event: any) => {
+    pcEvents(peerConnection).addEventListener("icecandidate", (event: any) => {
       const candidate = event.candidate;
       if (candidate && remoteSocketId.current) {
         socketService.sendIceCandidate(
@@ -203,14 +210,14 @@ export function useWebRTCCall() {
       }
     });
 
-    peerConnection.addEventListener("track", (event: any) => {
+    pcEvents(peerConnection).addEventListener("track", (event: any) => {
       const streams = event.streams;
       if (streams?.[0]) {
         setRemoteStream(streams[0]);
       }
     });
 
-    peerConnection.addEventListener("connectionstatechange", () => {
+    pcEvents(peerConnection).addEventListener("connectionstatechange", () => {
       const state = (peerConnection as any).connectionState;
       if (state === "connected") setCallState("connected");
       if (
@@ -225,7 +232,7 @@ export function useWebRTCCall() {
     });
 
     // Also listen to iceconnectionstatechange as fallback
-    peerConnection.addEventListener("iceconnectionstatechange", () => {
+    pcEvents(peerConnection).addEventListener("iceconnectionstatechange", () => {
       const state = peerConnection.iceConnectionState;
       if (state === "connected" || state === "completed")
         setCallState("connected");

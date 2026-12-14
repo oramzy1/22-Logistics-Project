@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import type { AdminUser } from "@/types/api";
 import {
   usePromos,
   useTogglePromo,
@@ -120,7 +121,7 @@ function PromoCodesTab() {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
 
-  const filtered = promos.filter((p: any) => {
+  const filtered = promos.filter((p) => {
     const matchSearch = !search ||
       p.code.toLowerCase().includes(search.toLowerCase()) ||
       (p.description ?? "").toLowerCase().includes(search.toLowerCase());
@@ -128,8 +129,8 @@ function PromoCodesTab() {
     return matchSearch && matchType;
   });
 
-  const totalRedemptions = promos.reduce((s: number, p: any) => s + (p.usedCount ?? 0), 0);
-  const active           = promos.filter((p: any) => p.isActive).length;
+  const totalRedemptions = promos.reduce((s, p) => s + (p.usedCount ?? 0), 0);
+  const active           = promos.filter((p) => p.isActive).length;
 
   return (
     <div className="space-y-4">
@@ -193,7 +194,7 @@ function PromoCodesTab() {
                 <tr><td colSpan={8} className="py-12 text-center text-muted-foreground text-sm">
                   No promos found
                 </td></tr>
-              ) : filtered.map((p: any) => (
+              ) : filtered.map((p) => (
                 <tr key={p.id} className="border-b border-border/60 last:border-0">
                   <td className="py-3 px-2">
                     <code className="text-xs bg-muted px-2 py-0.5 rounded font-mono">{p.code}</code>
@@ -249,7 +250,7 @@ function MilestonePoliciesTab() {
 
   // Build a live map from settings array
   const settingsMap: Record<string, string> = {};
-  settings.forEach((s: any) => { settingsMap[s.key] = s.value; });
+  settings.forEach((s) => { settingsMap[s.key] = s.value; });
 
   const [vals, setVals] = useState<Record<string, string>>({});
   const merged = { ...settingsMap, ...vals };
@@ -405,9 +406,9 @@ function AutoAssignmentLog() {
   const { data: promos = [] } = usePromos();
   // Promos created by "system" are auto-issued milestones
   const autoPromos = promos
-    .filter((p: any) => p.createdBy === "system")
-    .flatMap((p: any) =>
-      (p.usages ?? []).map((u: any) => ({
+    .filter((p) => p.createdBy === "system")
+    .flatMap((p) =>
+      (p.usages ?? []).map((u) => ({
         user: u.userId,
         code: p.code,
         disc: p.discountType === "PERCENTAGE" ? `${p.discountValue}%` : `₦${p.discountValue.toLocaleString()}`,
@@ -435,7 +436,7 @@ function AutoAssignmentLog() {
             </tr>
           </thead>
           <tbody>
-            {autoPromos.map((l: any, i: number) => (
+            {autoPromos.map((l, i) => (
               <tr key={i} className="border-b border-border/60 last:border-0">
                 <td className="py-2.5 px-2 text-xs text-muted-foreground font-mono">{l.user.slice(0, 8)}…</td>
                 <td className="py-2.5 px-2"><code className="text-xs bg-muted px-1.5 py-0.5 rounded">{l.code}</code></td>
@@ -460,7 +461,7 @@ function UserTrackerTab() {
   const [roleFilter, setRoleFilter] = useState("");
   const { data, isLoading } = useUsers({ ...params, search, role: roleFilter || undefined });
   const users = data?.users ?? [];
-  const [quickAssignUser, setQuickAssignUser] = useState<any>(null);
+  const [quickAssignUser, setQuickAssignUser] = useState<AdminUser | null>(null);
 
   function nextMilestone(b: number) {
     return [1, 5, 10, 20].find((m) => m > b) ?? null;
@@ -517,7 +518,7 @@ function UserTrackerTab() {
                 </td></tr>
               ) : users.length === 0 ? (
                 <tr><td colSpan={6} className="py-10 text-center text-muted-foreground text-sm">No users found</td></tr>
-              ) : users.map((u: any) => {
+              ) : users.map((u) => {
                 const bookings = u._count?.bookingsAsCustomer ?? 0;
                 const nm = nextMilestone(bookings);
                 const pct = milestoneProgress(bookings);
@@ -607,8 +608,8 @@ function CreatePromoButton() {
 
 function CreatePromoModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const createPromo = useCreatePromo();
-  const { data: allUsers = [] } = useUsers({ limit: "100", role: "INDIVIDUAL,BUSINESS" });
-  const users = (allUsers as any)?.users ?? [];
+  const { data: allUsers } = useUsers({ limit: "100", role: "INDIVIDUAL,BUSINESS" });
+  const users = allUsers?.users ?? [];
 
   const [form, setForm] = useState({
     code: "", description: "", discountType: "PERCENTAGE" as DiscountType,
@@ -620,7 +621,7 @@ function CreatePromoModal({ open, onClose }: { open: boolean; onClose: () => voi
 
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
-  const filteredUsers = users.filter((u: any) =>
+  const filteredUsers = users.filter((u) =>
     !userSearch ||
     u.name.toLowerCase().includes(userSearch.toLowerCase()) ||
     u.email.toLowerCase().includes(userSearch.toLowerCase())
@@ -629,7 +630,8 @@ function CreatePromoModal({ open, onClose }: { open: boolean; onClose: () => voi
   const toggleUser = (id: string) => {
     setSelectedUsers((prev) => {
       const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
   };
@@ -651,7 +653,7 @@ function CreatePromoModal({ open, onClose }: { open: boolean; onClose: () => voi
       targetUserIds: form.targetType === "USER_SPECIFIC" ? Array.from(selectedUsers) : [],
     }, {
       onSuccess: () => { toast.success("Promo created"); onClose(); },
-      onError: (e: any) => toast.error(e.message ?? "Failed to create promo"),
+      onError: (e: Error) => toast.error(e.message ?? "Failed to create promo"),
     });
   };
 
@@ -754,7 +756,7 @@ function CreatePromoModal({ open, onClose }: { open: boolean; onClose: () => voi
                 value={userSearch} onChange={(e) => setUserSearch(e.target.value)}
               />
               <div className="max-h-40 overflow-y-auto border border-border rounded-md p-1 space-y-0.5">
-                {filteredUsers.map((u: any) => (
+                {filteredUsers.map((u) => (
                   <div
                     key={u.id}
                     onClick={() => toggleUser(u.id)}
@@ -806,13 +808,13 @@ function AssignPromoButton() {
 
 function AssignPromoModal({
   open, onClose, preselectedUser,
-}: { open: boolean; onClose: () => void; preselectedUser?: any }) {
+}: { open: boolean; onClose: () => void; preselectedUser?: AdminUser | null }) {
   const { data: promos = [] } = usePromos();
   const assignPromo = useAssignPromo();
   const { data: allUsersData } = useUsers({ limit: "100", role: "INDIVIDUAL,BUSINESS" });
-  const users: any[] = (allUsersData as any)?.users ?? [];
+  const users: AdminUser[] = allUsersData?.users ?? [];
 
-  const activePromos = promos.filter((p: any) => p.isActive);
+  const activePromos = promos.filter((p) => p.isActive);
 
   const [mode, setMode] = useState<"existing" | "new">("existing");
   const [selectedPromoId, setSelectedPromoId] = useState("");
@@ -831,9 +833,14 @@ function AssignPromoModal({
   const [sendEmail,   setSendEmail]   = useState(true);
 
   const toggleUser = (id: string) =>
-    setSelectedUsers((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+    setSelectedUsers((prev) => {
+      const n = new Set(prev);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
 
-  const filteredUsers = users.filter((u: any) => {
+  const filteredUsers = users.filter((u) => {
     const matchSearch = !userSearch ||
       u.name.toLowerCase().includes(userSearch.toLowerCase()) ||
       u.email.toLowerCase().includes(userSearch.toLowerCase());
@@ -848,7 +855,7 @@ function AssignPromoModal({
   });
 
   const selectAll = () => {
-    const ids = filteredUsers.map((u: any) => u.id);
+    const ids = filteredUsers.map((u) => u.id);
     setSelectedUsers(new Set(ids));
   };
 
@@ -857,14 +864,14 @@ function AssignPromoModal({
 
     if (mode === "existing") {
       if (!selectedPromoId) return toast.error("Select a promo code");
-      const promo = promos.find((p: any) => p.id === selectedPromoId);
+      const promo = promos.find((p) => p.id === selectedPromoId);
       assignPromo.mutate(
         { userIds: Array.from(selectedUsers), promoId: selectedPromoId,
           code: promo?.code, description: promo?.description,
           discountValue: promo?.discountValue, discountType: promo?.discountType,
           expiresInDays: 30, sendPush, sendEmail },
         { onSuccess: () => { toast.success(`Promo assigned to ${selectedUsers.size} user(s)`); onClose(); },
-          onError: (e: any) => toast.error(e.message ?? "Failed to assign") }
+          onError: (e: Error) => toast.error(e.message ?? "Failed to assign") }
       );
     } else {
       if (!newCode || !newDisc) return toast.error("Code and discount are required");
@@ -875,7 +882,7 @@ function AssignPromoModal({
           discountType: newType === "%" ? "PERCENTAGE" : "FIXED",
           expiresInDays: parseInt(newDays), sendPush, sendEmail },
         { onSuccess: () => { toast.success(`Promo assigned to ${selectedUsers.size} user(s)`); onClose(); },
-          onError: (e: any) => toast.error(e.message ?? "Failed to assign") }
+          onError: (e: Error) => toast.error(e.message ?? "Failed to assign") }
       );
     }
   };
@@ -916,7 +923,7 @@ function AssignPromoModal({
               <select className="modal-input" value={selectedPromoId}
                 onChange={(e) => setSelectedPromoId(e.target.value)}>
                 <option value="">- pick a code -</option>
-                {activePromos.map((p: any) => (
+                {activePromos.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.code} - {p.discountType === "PERCENTAGE" ? `${p.discountValue}%` : `₦${p.discountValue.toLocaleString()}`} off
                   </option>
@@ -935,7 +942,7 @@ function AssignPromoModal({
                   <div className="flex gap-1.5">
                     <input className="modal-input flex-1" type="number" placeholder="Value"
                       value={newDisc} onChange={(e) => setNewDisc(e.target.value)} />
-                    <select className="modal-input w-16" value={newType} onChange={(e) => setNewType(e.target.value as any)}>
+                    <select className="modal-input w-16" value={newType} onChange={(e) => setNewType(e.target.value as "%" | "₦")}>
                       <option>%</option><option>₦</option>
                     </select>
                   </div>
@@ -980,7 +987,7 @@ function AssignPromoModal({
             value={userSearch} onChange={(e) => setUserSearch(e.target.value)} />
 
           <div className="max-h-44 overflow-y-auto border border-border rounded-md p-1 space-y-0.5">
-            {filteredUsers.map((u: any) => (
+            {filteredUsers.map((u) => (
               <div key={u.id} onClick={() => toggleUser(u.id)}
                 className={cn("flex items-center gap-2 p-2 rounded cursor-pointer hover:bg-muted", selectedUsers.has(u.id) && "bg-muted")}>
                 <div className={cn("h-4 w-4 rounded border flex items-center justify-center flex-shrink-0",

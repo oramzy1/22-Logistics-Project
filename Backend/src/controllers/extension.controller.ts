@@ -1,7 +1,13 @@
 import { Response } from "express";
 import crypto from "crypto";
 import prisma from "../lib/prisma";
-import { initializeTransaction, verifyTransaction } from "../lib/paystack";
+import {
+  initializeTransaction,
+  PaystackInitData,
+  PaystackVerifyData,
+  verifyTransaction,
+} from "../lib/paystack";
+import { describeShortfall, isPaidInFull, toKobo } from "../lib/paymentAmount";
 import { AuthRequest } from "../middlewares/auth.middleware";
 import { getExtensionPrices } from "../lib/getPrices";
 import {
@@ -75,7 +81,7 @@ if (projectedMinutes > 22 * 60) {
 
     const paystackData = await initializeTransaction(
       booking.customer.email,
-      amount * 100,
+      toKobo(amount),
       { extensionId: extension.id, bookingId, type: "EXTENSION" },
       paymentRef,
       ["card"],
@@ -118,11 +124,16 @@ export const verifyExtensionPayment = async (
     if (!extension.paymentRef)
       return res.status(400).json({ message: "No payment reference" });
 
-    let paystackData: any = null;
+    let paystackData: PaystackVerifyData | null = null;
     for (let attempt = 1; attempt <= 5; attempt++) {
       paystackData = await verifyTransaction(extension.paymentRef);
       if (paystackData.status === "success") break;
       if (attempt < 5) await new Promise((r) => setTimeout(r, attempt * 1000));
+    }
+
+    if (paystackData?.status === "success" && !isPaidInFull(paystackData, extension.amount)) {
+      console.error(`Extension ${extension.id} amount mismatch: ${describeShortfall(paystackData, extension.amount)}`);
+      return res.status(400).json({ message: "Payment amount does not match the extension price." });
     }
 
     if (paystackData?.status === "success") {

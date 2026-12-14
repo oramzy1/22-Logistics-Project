@@ -1,12 +1,13 @@
 import { useState, useEffect } from "react";
-import { Settings as SettingsIcon, DollarSign, Building2, Bell, Shield, Loader2, Plane, PackagePlus, Trash2, Plus } from "lucide-react";
+import { Settings as SettingsIcon, DollarSign, Building2, Bell, Shield, Loader2, Plane, PackagePlus, Trash2, Plus, MapPin } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { useAddOns, useCreateAddOn, useDeleteAddOn, useSettings, useUpdateAddOn, useUpdateSettings } from "@/hooks/useAdminData";
+import type { LucideIcon } from "lucide-react";
+import { useAddOns, useCreateAddOn, useDeleteAddOn, useDeleteInterstateRate, useInterstateRates, useSaveInterstateRate, useSettings, useUpdateAddOn, useUpdateSettings } from "@/hooks/useAdminData";
 
-const Section = ({ icon: Icon, title, children }: { icon: any; title: string; children: React.ReactNode }) => (
+const Section = ({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: React.ReactNode }) => (
   <div className="bg-surface rounded-xl border border-border p-5">
     <div className="flex items-center gap-2 mb-4 pb-3 border-b border-border">
       <Icon className="h-4 w-4 text-accent" />
@@ -44,13 +45,13 @@ const AddOnsManager = () => {
 
   const ok = (msg: string) => ({
     onSuccess: () => toast.success(msg),
-    onError: (e: any) => toast.error(e?.response?.data?.message ?? e?.message ?? 'Failed'),
+    onError: (e: Error) => toast.error(e?.message || 'Failed'),
   });
 
   if (isLoading) return <Loader2 className="h-4 w-4 animate-spin" />;
   return (
     <>
-      {addOns.map((a: any) => {
+      {addOns.map((a) => {
         const e = edits[a.id] ?? {};
         const dirty = e.label !== undefined || e.price !== undefined;
         return (
@@ -90,13 +91,85 @@ const AddOnsManager = () => {
   );
 };
 
+const InterstateRatesManager = () => {
+  const { data: rates = [], isLoading } = useInterstateRates();
+  const save = useSaveInterstateRate(), remove = useDeleteInterstateRate();
+  const [draft, setDraft] = useState({ state: '', price: '' });
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [filter, setFilter] = useState('');
+
+  const fail = { onError: (e: Error) => toast.error(e?.message || 'Failed') };
+  const shown = rates.filter((r) => r.state.toLowerCase().includes(filter.trim().toLowerCase()));
+
+  if (isLoading) return <Loader2 className="h-4 w-4 animate-spin" />;
+  return (
+    <>
+      <p className="text-xs text-muted-foreground">
+        Charged <span className="font-medium">per day</span> on top of the Multi-day rate when the customer picks an
+        Inter-State trip (e.g. ₦85,000/day × 3 days = ₦255,000). Customers see the per-day price and the full
+        calculation before paying. Changes apply to new schedules immediately.
+      </p>
+      <input className={inputCls} placeholder={`Search ${rates.length} states…`} value={filter} onChange={(e) => setFilter(e.target.value)} />
+      <div className="max-h-[420px] overflow-y-auto space-y-2 pr-1">
+        {shown.map((r) => {
+          const edit = edits[r.state];
+          const dirty = edit !== undefined && edit !== String(r.pricePerDay);
+          return (
+            <div key={r.state} className="flex flex-wrap items-center gap-2">
+              <span className="flex-1 min-w-[140px] text-sm">{r.state}</span>
+              <div className="relative w-40">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">₦</span>
+                <input className={`${inputCls} pl-7 pr-12`} inputMode="numeric" value={edit ?? String(r.pricePerDay)}
+                  onChange={(ev) => setEdits((s) => ({ ...s, [r.state]: ev.target.value }))} />
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">/day</span>
+              </div>
+              <Button size="sm" disabled={!dirty || save.isPending}
+                onClick={() => save.mutate({ state: r.state, pricePerDay: Number(edit) }, {
+                  ...fail,
+                  onSuccess: () => { toast.success(`${r.state} saved`); setEdits((s) => { const { [r.state]: _, ...rest } = s; return rest; }); },
+                })}>
+                Save
+              </Button>
+              <Button size="sm" variant="ghost" aria-label={`Remove ${r.state}`}
+                onClick={() => confirm(`Remove "${r.state}"? Customers will no longer be able to choose it.`) &&
+                  remove.mutate(r.state, { ...fail, onSuccess: () => toast.success(`${r.state} removed`) })}>
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+          );
+        })}
+        {!shown.length && <p className="text-sm text-muted-foreground">No states match.</p>}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-border">
+        <div className="flex-1 min-w-[100px]">
+          <input className={inputCls} placeholder="State name" value={draft.state} onChange={(e) => setDraft((d) => ({ ...d, state: e.target.value }))} />
+        </div>
+        <div className="w-52">
+          <input className={inputCls} placeholder="Price per day (₦)" inputMode="numeric" value={draft.price} onChange={(e) => setDraft((d) => ({ ...d, price: e.target.value }))} />
+        </div>
+        <Button size="sm" disabled={!draft.state.trim() || !draft.price || save.isPending}
+          onClick={() => {
+            const exists = rates.some((r) => r.state.toLowerCase() === draft.state.trim().toLowerCase());
+            if (exists && !confirm(`"${draft.state.trim()}" already exists. Update its price?`)) return;
+            save.mutate({ state: draft.state.trim(), pricePerDay: Number(draft.price) }, {
+              ...fail,
+              onSuccess: () => { toast.success('State saved'); setDraft({ state: '', price: '' }); },
+            });
+          }}>
+          <Plus className="mr-1 h-4 w-4" /> Add
+        </Button>
+      </div>
+    </>
+  );
+};
+
 const inputCls = "h-9 w-full px-3 rounded-md border border-border bg-background text-sm";
 const PRICE_FIELDS = [
   { key: 'price_3_hours',     label: '3 Hours Rate' },
   { key: 'price_6_hours',     label: '6 Hours Rate' },
   { key: 'price_10_hours',    label: '10 Hours Rate' },
   // { key: 'price_airport',     label: 'Airport Schedule' },
-  { key: 'price_multiday',    label: 'Multi-day Rate (per day)' },
+  { key: 'price_multiday',    label: 'Multi-day Base Rate (per day)' },
   { key: 'ext_price_1_hour',  label: 'Extension - 1 Hour' },
   { key: 'ext_price_2_hours', label: 'Extension - 2 Hours' },
   { key: 'ext_price_3_hours', label: 'Extension - 3 Hours' },
@@ -142,7 +215,7 @@ const [sessionTimeout, setSessionTimeout] = useState("30");
   useEffect(() => {
     if (settings) {
       const map: Record<string, string> = {};
-      settings.forEach((s: any) => { map[s.key] = s.value; });
+      settings.forEach((s) => { map[s.key] = s.value; });
       setValues(map);
     }
   }, [settings]);
@@ -156,7 +229,7 @@ const [sessionTimeout, setSessionTimeout] = useState("30");
   const set = (key: string, value: string) => setValues(v => ({ ...v, [key]: value }));
 
   const handleSave = () => {
-       const original = Object.fromEntries((settings ?? []).map((s: any) => [s.key, s.value]));
+       const original = Object.fromEntries((settings ?? []).map((s) => [s.key, s.value]));
     const payload = Object.entries(values)
       .map(([key, raw]) => ({ key, value: raw.trim() }))
       .filter(({ key, value }) => value !== original[key])
@@ -167,7 +240,7 @@ const [sessionTimeout, setSessionTimeout] = useState("30");
     if (!payload.length) return toast.info('No changes to save');
     update.mutate(payload, {
       onSuccess: () => toast.success('Settings saved'),
-      onError: (e: any) => toast.error(e?.response?.data?.message ?? e?.message ?? 'Failed to save settings'),
+      onError: (e: Error) => toast.error(e?.message || 'Failed to save settings'),
     });
   };
 
@@ -234,6 +307,10 @@ const [sessionTimeout, setSessionTimeout] = useState("30");
             Amount the customer pays on top of their original ride. Leave blank or 0 to auto-calculate (airport rate − ride base price).
           </p>
           {UPGRADE_PRICE_FIELDS.map(renderPrice)}
+        </Section>
+
+        <Section icon={MapPin} title="Multi-day Interstate Rates (per day)">
+          <InterstateRatesManager />
         </Section>
 
         <Section icon={PackagePlus} title="Ride Add-ons">

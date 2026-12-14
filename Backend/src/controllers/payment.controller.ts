@@ -1,14 +1,30 @@
 import { Request, Response } from "express";
 import crypto from "crypto";
 import prisma from "../lib/prisma";
-import { createNotification } from "../lib/notifications";
+import { getIO } from "../lib/socket";
+import { notifyAdmins } from "../lib/notifications";
+import { describeShortfall, isPaidInFull, PaystackTxn } from "../lib/paymentAmount";
+import { finalizeBookingPayment } from "./booking.controller";
+import { finalizeUpgradePayment } from "./upgrade.controller";
+
+// An under/over-currency payment is never marked PAID. We still answer 200
+// (a retry can't fix the amount) but alert admins to reconcile it manually.
+async function flagMismatch(kind: string, id: string, txn: PaystackTxn, expected: number) {
+  const detail = describeShortfall(txn, expected);
+  console.error(`Webhook ${kind} ${id} amount mismatch: ${detail}`);
+  await notifyAdmins(
+    "Payment amount mismatch",
+    `${kind} ${id}: ${detail}. Not marked as paid - please reconcile in Paystack.`,
+    "PAYMENT_MISMATCH",
+    kind === "Booking" ? id : undefined, // notification.bookingId is a Booking FK
+  );
+}
 
 export const paystackWebhook = async (req: Request, res: Response) => {
   try {
     // Verify webhook signature
     const hash = crypto
       .createHmac("sha512", process.env.PAYSTACK_SECRET_KEY!)
-      // .update(JSON.stringify(req.body))
       .update(req.body)
       .digest("hex");
 
@@ -16,72 +32,75 @@ export const paystackWebhook = async (req: Request, res: Response) => {
       return res.status(401).json({ message: "Invalid signature" });
     }
 
-    const { event, data } = req.body;
+    let payload;
+    try {
+      payload = JSON.parse(req.body.toString("utf8"));
+    } catch {
+      return res.status(400).json({ message: "Invalid JSON payload" });
+    }
+
+    const { event, data } = payload ?? {};
 
     if (event === "charge.success") {
+      if (typeof data?.reference !== "string" || !data.reference.trim()) {
+        return res.status(400).json({ message: "Missing payment reference" });
+      }
       const reference = data.reference;
 
+      // Booking payment: same lifecycle as the in-app verify endpoint
+      // (driver dispatch, admin alerts, customer notification). Idempotent.
       const booking = await prisma.booking.findFirst({
-        where: { paymentRef: reference },
+        where: { paymentRef: reference, paymentStatus: "UNPAID" },
+        select: { id: true, totalAmount: true },
       });
+      if (booking) {
+        if (isPaidInFull(data, booking.totalAmount)) await finalizeBookingPayment(booking.id);
+        else await flagMismatch("Booking", booking.id, data, booking.totalAmount);
+      }
+
+      // Airport upgrade: applies packageType + airportService and notifies
+      // customer, driver and admins. Idempotent.
       const upgrade = await prisma.tripUpgrade.findFirst({
         where: { paymentRef: reference, paymentStatus: "UNPAID" },
+        select: { id: true, upgradeAmount: true },
       });
       if (upgrade) {
-        await prisma.tripUpgrade.update({
-          where: { id: upgrade.id },
+        if (isPaidInFull(data, upgrade.upgradeAmount)) await finalizeUpgradePayment(upgrade.id);
+        else await flagMismatch("Upgrade", upgrade.id, data, upgrade.upgradeAmount);
+      }
+
+      const extension = await prisma.tripExtension.findFirst({
+        where: { paymentRef: reference, paymentStatus: "UNPAID" },
+        include: {
+          booking: {
+            include: { driver: { select: { id: true } } },
+          },
+        },
+      });
+      if (extension && !isPaidInFull(data, extension.amount)) {
+        await flagMismatch("Extension", extension.id, data, extension.amount);
+      } else if (extension) {
+        await prisma.tripExtension.update({
+          where: { id: extension.id },
           data: { paymentStatus: "PAID" },
         });
-        await prisma.booking.update({
-          where: { id: upgrade.bookingId },
-          data: {
-            packageType: "Airport Schedule",
-            totalAmount: upgrade.totalAmount,
-          },
-        });
-      }
-const extension = await prisma.tripExtension.findFirst({
-  where: { paymentRef: reference, paymentStatus: 'UNPAID' },
-  include: {
-    booking: {
-      include: { driver: { select: { id: true } } }
-    }
-  }
-});
-if (extension) {
-  await prisma.tripExtension.update({
-    where: { id: extension.id },
-    data: { paymentStatus: 'PAID' },
-  });
-  // Notify driver via socket
-  if (extension.booking?.driverId) {
-    const { getIO } = require('./lib/socket');
-    getIO()
-      .to(`user:${extension.booking.driverId}`)
-      .emit('booking:updated', { id: extension.bookingId, extensionPaid: true, hours: extension.hours });
-  }
-}
-
-      if (booking && booking.paymentStatus === "UNPAID") {
-        await prisma.booking.update({
-          where: { id: booking.id },
-          data: { paymentStatus: "PAID", status: "AWAITING_DRIVER" },
-        });
-
-        await createNotification(
-          booking.customerId,
-          "Booking Confirmed!",
-          `Payment received for ${booking.packageType}. A driver will be assigned shortly.`,
-          "PAYMENT_CONFIRMED",
-          booking.id,
-        );
+        // Notify driver via socket
+        if (extension.booking?.driverId) {
+          getIO()
+            .to(`user:${extension.booking.driverId}`)
+            .emit("booking:updated", {
+              id: extension.bookingId,
+              extensionPaid: true,
+              hours: extension.hours,
+            });
+        }
       }
     }
 
-    // Always return 200 to Paystack immediately
+    // Acknowledge only after processing succeeds.
     res.sendStatus(200);
   } catch (error) {
     console.error("Webhook error:", error);
-    res.sendStatus(200); // still return 200 to avoid Paystack retries
+    res.sendStatus(500); // Allow Paystack to retry failed processing.
   }
 };

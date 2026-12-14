@@ -49,6 +49,7 @@ const formatDuration = (secs: number) => {
 export function CallScreen({
   webrtc,
   remoteName,
+  remoteAvatar,
   bookingId,
   targetUserId,
   callerId,
@@ -79,7 +80,15 @@ export function CallScreen({
   // Auto-initiate if we have a target (outgoing call)
   useEffect(() => {
     if (targetUserId && callerId && callerName) {
-      startCall({ targetUserId, callerId, callerName, callType, bookingId });
+      startCall({
+        targetUserId,
+        callerId,
+        callerName,
+        callType,
+        bookingId,
+        remoteName,
+        remoteAvatar,
+      });
     }
   }, []);
 

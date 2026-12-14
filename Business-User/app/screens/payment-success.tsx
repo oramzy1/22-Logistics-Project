@@ -19,6 +19,7 @@ import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system/legacy";
 import { Asset } from "expo-asset";
+import { airportServiceLabel, multiDayTripLabel } from "@/src/utils/tripLabels";
 
 function SuccessBadge() {
   const { colors: themeColors } = useAppTheme();
@@ -45,7 +46,29 @@ export default function PaymentSuccessScreen() {
     totalAmount: string;
     reference: string;
     addOns?: string;
+    pickupDate?: string;
+    pickupTime?: string;
+    duration?: string;
+    timeSlot?: string;
+    outOfLGAFee?: string;
+    fuelAmount?: string;
+    fuelIncluded?: string;
+    airportService?: string;
+    multiDayTripType?: string;
+    multiDayCount?: string;
+    promoCode?: string;
+    promoDiscount?: string;
   }>();
+
+  const airportServiceText = airportServiceLabel(params.airportService);
+  const multiDayTripTypeText = multiDayTripLabel(params.multiDayTripType);
+  const addOnsText = Array.isArray(params.addOns)
+    ? params.addOns.join(", ")
+    : params.addOns ?? "";
+  const promoDiscountValue = Number(params.promoDiscount ?? 0);
+  const outOfLGAFeeValue = Number(params.outOfLGAFee ?? 0);
+  const fuelAmountValue = Number(params.fuelAmount ?? 0);
+  const fuelIsIncluded = params.fuelIncluded === "true";
 
   const { colors: themeColors } = useAppTheme();
   const styles = createStyles(themeColors);
@@ -73,8 +96,6 @@ export default function PaymentSuccessScreen() {
   // }, []);
 
   useEffect(() => {
-    console.log("🧾 Success screen params:", params);
-    console.log("📤 Reference being verified:", params.reference);
     const confirmPayment = async () => {
       let attempts = 0;
       const maxAttempts = 3;
@@ -162,6 +183,48 @@ export default function PaymentSuccessScreen() {
               <td style="padding:10px 0;border-bottom:1px solid #F1F5F9;font-weight:700;text-align:right">${params?.pickupAddress}</td></tr>
           <tr><td style="padding:10px 0;border-bottom:1px solid #F1F5F9;color:#6B7280">Drop-off</td>
               <td style="padding:10px 0;border-bottom:1px solid #F1F5F9;font-weight:700;text-align:right">${params?.dropoffAddress}</td></tr>
+          ${
+            airportServiceText
+              ? `<tr><td style="padding:10px 0;border-bottom:1px solid #F1F5F9;color:#6B7280">Airport Service</td>
+              <td style="padding:10px 0;border-bottom:1px solid #F1F5F9;font-weight:700;text-align:right">${airportServiceText}</td></tr>`
+              : ""
+          }
+          ${
+            multiDayTripTypeText
+              ? `<tr><td style="padding:10px 0;border-bottom:1px solid #F1F5F9;color:#6B7280">Multi-Day Trip Type</td>
+              <td style="padding:10px 0;border-bottom:1px solid #F1F5F9;font-weight:700;text-align:right">${multiDayTripTypeText}${params.multiDayCount && Number(params.multiDayCount) > 1 ? ` · ${params.multiDayCount} Days` : ""}</td></tr>`
+              : ""
+          }
+          ${
+            params.timeSlot || params.duration
+              ? `<tr><td style="padding:10px 0;border-bottom:1px solid #F1F5F9;color:#6B7280">Time Slot</td>
+              <td style="padding:10px 0;border-bottom:1px solid #F1F5F9;font-weight:700;text-align:right">${params.timeSlot ?? params.duration}</td></tr>`
+              : ""
+          }
+          ${
+            addOnsText
+              ? `<tr><td style="padding:10px 0;border-bottom:1px solid #F1F5F9;color:#6B7280">Add-ons</td>
+              <td style="padding:10px 0;border-bottom:1px solid #F1F5F9;font-weight:700;text-align:right">${addOnsText}</td></tr>`
+              : ""
+          }
+          ${
+            outOfLGAFeeValue > 0
+              ? `<tr><td style="padding:10px 0;border-bottom:1px solid #F1F5F9;color:#6B7280">Out of LGA Fee</td>
+              <td style="padding:10px 0;border-bottom:1px solid #F1F5F9;font-weight:700;text-align:right">₦${outOfLGAFeeValue.toLocaleString()}</td></tr>`
+              : ""
+          }
+          ${
+            fuelAmountValue > 0
+              ? `<tr><td style="padding:10px 0;border-bottom:1px solid #F1F5F9;color:#6B7280">${fuelIsIncluded ? "Fueling (Included)" : "Fueling Add-on"}</td>
+              <td style="padding:10px 0;border-bottom:1px solid #F1F5F9;font-weight:700;text-align:right">₦${fuelAmountValue.toLocaleString()}</td></tr>`
+              : ""
+          }
+          ${
+            promoDiscountValue > 0
+              ? `<tr><td style="padding:10px 0;border-bottom:1px solid #F1F5F9;color:#6B7280">Promo (${params.promoCode ?? ""})</td>
+              <td style="padding:10px 0;border-bottom:1px solid #F1F5F9;font-weight:700;text-align:right;color:#16a34a">-₦${promoDiscountValue.toLocaleString()}</td></tr>`
+              : ""
+          }
           <tr><td style="padding:10px 0;border-bottom:1px solid #F1F5F9;color:#6B7280">Payment Status</td>
               <td style="padding:10px 0;border-bottom:1px solid #F1F5F9;font-weight:700;text-align:right;color:#22C55E">PAID</td></tr>
           <tr><td style="padding:14px 0;color:#111827;font-weight:800;font-size:16px">Total Amount</td>
@@ -215,13 +278,58 @@ export default function PaymentSuccessScreen() {
         <Text style={styles.dateLabel}>{formattedDateTime}</Text>
 
         <View style={styles.card}>
-          <Row label="Ride type" value={params.packageType ?? "-"} />
+          <Row label="Ride type" value={params.packageType} />
+          {airportServiceText ? (
+            <Row label="Airport Service" value={airportServiceText} />
+          ) : null}
+          {multiDayTripTypeText ? (
+            <Row
+              label="Multi-Day Trip Type"
+              value={
+                params.multiDayCount && Number(params.multiDayCount) > 1
+                  ? `${multiDayTripTypeText} · ${params.multiDayCount} Days`
+                  : multiDayTripTypeText
+              }
+            />
+          ) : null}
           <Row label="Schedule date" value={formattedDate} />
           <Row label="Schedule time" value={formattedTime} />
-          <Row label="Pick up location" value={params.pickupAddress ?? "-"} />
-          <Row label="Drop off location" value={params.dropoffAddress ?? "-"} />
-          {params.addOns ? (
-            <Row label="Add-ons selected" value={params.addOns} />
+          {params.timeSlot || params.duration ? (
+            <Row
+              label="Time Slot"
+              value={params.timeSlot ?? params.duration ?? "-"}
+            />
+          ) : null}
+          <Row label="Pick up location" value={params.pickupAddress} />
+          <Row label="Drop off location" value={params.dropoffAddress} />
+          {addOnsText ? (
+            <Row label="Add-ons selected" value={addOnsText} />
+          ) : null}
+          {outOfLGAFeeValue > 0 ? (
+            <Row
+              label="Out of LGA Fee"
+              value={`₦${outOfLGAFeeValue.toLocaleString()}`}
+            />
+          ) : null}
+          {fuelAmountValue > 0 ? (
+            <Row
+              label={fuelIsIncluded ? "Fueling (Included)" : "Fueling Add-on"}
+              value={`₦${fuelAmountValue.toLocaleString()}`}
+            />
+          ) : null}
+          {promoDiscountValue > 0 ? (
+            <Row
+              label={`Promo (${params.promoCode ?? ""})`}
+              value={`-₦${promoDiscountValue.toLocaleString()}`}
+              valueStyle={{ color: "#16a34a" }}
+            />
+          ) : null}
+          {params.totalAmount ? (
+            <Row
+              label="Total Amount"
+              value={`₦${Number(params.totalAmount).toLocaleString()}`}
+              valueStyle={{ fontWeight: "900" }}
+            />
           ) : null}
           {params.bookingId ? (
             <Row
@@ -235,6 +343,7 @@ export default function PaymentSuccessScreen() {
             valueStyle={{ color: "#22C55E", fontWeight: "800" }}
           />
         </View>
+
 
         <View style={styles.driverBanner}>
           <Text style={styles.driverBannerText}>

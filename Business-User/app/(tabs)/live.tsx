@@ -52,6 +52,11 @@ import { socketService } from "@/api/socket.service";
 import { useCall } from "@/context/CallContext";
 import apiClient from "@/api/api";
 import { addHours, formatTime, isExtensionAllowed } from "@/src/utils/timeSlots";
+import {
+  isAirportTrip,
+  isMultiDayTrip,
+  serviceSummary,
+} from "@/src/utils/tripLabels";
 
 type AirportServiceKey = "AIRPORT_PICKUP" | "AIRPORT_DROPOFF" | "AIRPORT_ROUND_TRIP";
 type UpgradeOption = {
@@ -477,7 +482,7 @@ useBookingSocket({
                   marginBottom: 4,
                 }}
               >
-                {item.packageType}
+                {serviceSummary(item)}
               </Text>
               <Text
                 style={{
@@ -727,6 +732,15 @@ useBookingSocket({
                             : "Looking for a driver"}
                     </Text>
                   </View>
+
+                  {isAirportTrip(activeBooking) || isMultiDayTrip(activeBooking) ? (
+                    <View style={styles.statusRow}>
+                      <Text style={styles.statusLabel}>Service</Text>
+                      <Text style={styles.statusVal}>
+                        {serviceSummary(activeBooking)}
+                      </Text>
+                    </View>
+                  ) : null}
 
                   {/* Extend Trip Section */} 
                   {bookingStatus !== "ACCEPTED" && (

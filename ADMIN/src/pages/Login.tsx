@@ -19,8 +19,8 @@ const Login = () => {
     try {
       await login(email, password);
       navigate('/', { replace: true });
-    } catch (err: any) {
-      toast.error(err.message ?? 'Login failed');
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : 'Login failed');
     } finally {
       setLoading(false);
     }

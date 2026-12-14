@@ -30,6 +30,17 @@ import { cn } from "@/lib/utils";
 import { api } from "@/lib/api"; // your axios instance
 import { socket } from "@/lib/socket"; // your socket instance
 import { format } from "date-fns";
+import type {
+  SupportCategory,
+  SupportMessage,
+  SupportStats,
+  SupportTicket,
+  TicketPriority,
+  TicketStatus,
+} from "@/types/api";
+
+// Server emits { ticketId, message }; older emits sent the message itself.
+type NewMessageEvent = { ticketId?: string; message?: SupportMessage } & Partial<SupportMessage>;
 
 const PRIORITY_COLORS = {
   HIGH: "bg-red-100 text-red-700",
@@ -44,7 +55,7 @@ const STATUS_COLORS = {
   CLOSED: "bg-gray-100 text-gray-600",
 };
 
-const CATEGORY_ICONS: Record<any, React.ReactNode> = {
+const CATEGORY_ICONS: Record<SupportCategory, React.ReactNode> = {
   PAYMENT: <IdCard size={15} />,
   DRIVER: <Car size={15} />,
   TRIP: <MapPin size={15} />,
@@ -53,15 +64,15 @@ const CATEGORY_ICONS: Record<any, React.ReactNode> = {
 };
 
 export default function Support() {
-  const [tickets, setTickets] = useState<any[]>([]);
+  const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [stats, setStats] = useState({
     open: 0,
     inProgress: 0,
     resolvedToday: 0,
     avgResponseTime: "-",
   });
-  const [selectedTicket, setSelectedTicket] = useState<any>(null);
-  const [messages, setMessages] = useState<any[]>([]);
+  const [selectedTicket, setSelectedTicket] = useState<SupportTicket | null>(null);
+  const [messages, setMessages] = useState<SupportMessage[]>([]);
   const [reply, setReply] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -70,9 +81,10 @@ export default function Support() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    socket.on("support:new_message", (message: any) => {
-      const msg = message?.message ?? message;
-      const ticketId = message?.ticketId ?? msg?.ticketId;
+    socket.on("support:new_message", (message: NewMessageEvent) => {
+      // Either the wrapped { ticketId, message } shape or a bare message.
+      const msg: SupportMessage = message.message ?? (message as SupportMessage);
+      const ticketId = message.ticketId ?? msg.ticketId;
 
       setMessages((prev) => {
         if (prev.find((m) => m.id === msg.id)) return prev;
@@ -89,16 +101,16 @@ export default function Support() {
       );
     });
 
-    socket.on("support:ticket_updated", (updated: any) => {
+    socket.on("support:ticket_updated", (updated: Partial<SupportTicket> & { id: string }) => {
       setTickets((prev) =>
         prev.map((t) => (t.id === updated.id ? { ...t, ...updated } : t)),
       );
-      setSelectedTicket((prev: any) =>
+      setSelectedTicket((prev: SupportTicket | null) =>
         prev?.id === updated.id ? { ...prev, ...updated } : prev,
       );
     });
 
-    socket.on("support:new_ticket", (ticket: any) => {
+    socket.on("support:new_ticket", (ticket: SupportTicket) => {
       setTickets((prev) => [ticket, ...prev]);
     });
 
@@ -120,7 +132,7 @@ export default function Support() {
 
   const fetchStats = async () => {
     try {
-      const data = await api.get<typeof stats>("/support/stats");
+      const data = await api.get<SupportStats>("/support/stats");
       setStats(
         data ?? {
           open: 0,
@@ -139,7 +151,7 @@ export default function Support() {
     if (statusFilter !== "ALL") params.status = statusFilter;
     if (categoryFilter !== "ALL") params.category = categoryFilter;
     if (search) params.search = search;
-    const data = await api.get<any[]>("/support/tickets", params);
+    const data = await api.get<SupportTicket[]>("/support/tickets", params);
     setTickets(data ?? []);
   };
 
@@ -147,9 +159,9 @@ export default function Support() {
     fetchTickets();
   }, [statusFilter, categoryFilter, search]);
 
-  const openTicket = async (ticket: any) => {
+  const openTicket = async (ticket: SupportTicket) => {
     if (selectedTicket) socket.emit("support:leave_ticket", selectedTicket.id);
-    const data = await api.get<any>(`/support/tickets/${ticket.id}`);
+    const data = await api.get<SupportTicket>(`/support/tickets/${ticket.id}`);
     setSelectedTicket(data);
     setMessages(data.messages ?? []);
     socket.emit("support:join_ticket", data.id);
@@ -161,12 +173,12 @@ export default function Support() {
     const body = reply;
     setReply("");
     try {
-      const data = await api.post<any>(
+      const data = await api.post<{ ticketId: string; message: SupportMessage }>(
         `/support/tickets/${selectedTicket.id}/messages`,
         { body },
       );
       if (!socket.connected) {
-        const msg = data.message ?? data;
+        const msg = data.message;
         setMessages((prev) =>
           prev.find((m) => m.id === msg.id) ? prev : [...prev, msg],
         );
@@ -178,9 +190,9 @@ export default function Support() {
     }
   };
 
-  const handleStatusChange = async (status: string) => {
+  const handleStatusChange = async (status: TicketStatus) => {
     // Optimistic update - reflect immediately
-    setSelectedTicket((prev: any) => ({ ...prev, status }));
+    setSelectedTicket((prev: SupportTicket | null) => ({ ...prev, status }));
     setTickets((prev) =>
       prev.map((t) => (t.id === selectedTicket.id ? { ...t, status } : t)),
     );
@@ -190,7 +202,7 @@ export default function Support() {
       fetchStats();
     } catch {
       // Revert on failure
-      setSelectedTicket((prev: any) => ({
+      setSelectedTicket((prev: SupportTicket | null) => ({
         ...prev,
         status: selectedTicket.status,
       }));
@@ -204,15 +216,15 @@ export default function Support() {
     }
   };
 
-  const handlePriorityChange = async (priority: string) => {
-    setSelectedTicket((prev: any) => ({ ...prev, priority }));
+  const handlePriorityChange = async (priority: TicketPriority) => {
+    setSelectedTicket((prev: SupportTicket | null) => ({ ...prev, priority }));
     setTickets((prev) =>
       prev.map((t) => (t.id === selectedTicket.id ? { ...t, priority } : t)),
     );
     try {
       await api.patch(`/support/tickets/${selectedTicket.id}`, { priority });
     } catch {
-      setSelectedTicket((prev: any) => ({
+      setSelectedTicket((prev: SupportTicket | null) => ({
         ...prev,
         priority: selectedTicket.priority,
       }));

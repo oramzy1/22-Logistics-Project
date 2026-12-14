@@ -41,6 +41,12 @@ import {
   ProfileCompletionCard,
   isProfileComplete,
 } from "@/src/ui/ProfileCompletionCard";
+import {
+  isAirportTrip,
+  isMultiDayTrip,
+  tripFooter,
+} from "@/src/utils/tripLabels";
+
 
 export default function HomeTabScreen() {
   const [isOnline, setIsOnline] = useState(false);
@@ -343,6 +349,7 @@ export default function HomeTabScreen() {
                       })
                     : "-";
                   const isBusinessType = req.rideType === "BUSINESS";
+                  const reqFooter = tripFooter(req);
 
                   return (
                     <View
@@ -453,12 +460,27 @@ export default function HomeTabScreen() {
                           </View>
                         </View>
 
-                        <View>
-                          <Text style={styles.rideMetaLabel}>Add Ons</Text>
-                          <Text style={styles.rideMetaValue}>
-                            {req.addOns?.join(", ")}
-                          </Text>
+                        <View style={styles.rideMetaRow}>
+                          <View style={{ flex: 1, paddingRight: 8 }}>
+                            <Text style={styles.rideMetaLabel}>Add Ons</Text>
+                            <Text style={styles.rideMetaValue}>
+                              {req.addOns?.length ? req.addOns.join(", ") : "None"}
+                            </Text>
+                          </View>
+                          <View style={{ alignItems: "flex-end" }}>
+                            <Text style={styles.rideMetaLabel}>Fare</Text>
+                            <Text style={styles.rideMetaValue}>
+                              ₦{Number(req.totalAmount ?? 0).toLocaleString()}
+                            </Text>
+                          </View>
                         </View>
+
+                        {req.notes ? (
+                          <View style={{ marginBottom: 10 }}>
+                            <Text style={styles.rideMetaLabel}>Notes</Text>
+                            <Text style={styles.rideMetaValue}>{req.notes}</Text>
+                          </View>
+                        ) : null}
 
                         {/* Scheduled date + duration */}
                         <View
@@ -482,12 +504,14 @@ export default function HomeTabScreen() {
                           </View>
                           <View>
                             <Text style={styles.rideMetaLabel}>
-                              ESTIMATED DURATION
+                              {reqFooter.label}
                             </Text>
                             <Text style={styles.rideFooterVal}>
-                              {req.packageType ?? "-"}
+                              {reqFooter.value}
                             </Text>
-                            <Text style={styles.rideFooterSub}>Round Trip</Text>
+                            <Text style={styles.rideFooterSub}>
+                              {reqFooter.sub}
+                            </Text>
                           </View>
                         </View>
 
@@ -608,6 +632,7 @@ export default function HomeTabScreen() {
             ) : (
               history.map((trip) => {
                 const isCompleted = trip.status === "COMPLETED";
+                const tripMeta = tripFooter(trip);
                 const isCancelled = trip.status === "CANCELLED";
                 const statusColor = isCompleted
                   ? "#10B981"
@@ -677,9 +702,17 @@ export default function HomeTabScreen() {
                         </Text>
                       </View>
                       <View style={{ alignItems: "flex-end" }}>
-                        <Text style={styles.locLabel}>HOURS</Text>
+                        <Text style={styles.locLabel}>
+                          {isAirportTrip(trip) || isMultiDayTrip(trip)
+                            ? "SERVICE"
+                            : "HOURS"}
+                        </Text>
                         <Text style={styles.locMeta}>
-                          {trip.packageType?.replace(" Hours", "") ?? "-"}
+                          {isAirportTrip(trip)
+                            ? "Airport"
+                            : isMultiDayTrip(trip)
+                              ? "Multi-day"
+                              : (trip.packageType?.replace(" Hours", "") ?? "-")}
                         </Text>
                       </View>
                     </View>
@@ -713,11 +746,9 @@ export default function HomeTabScreen() {
                         <Text style={styles.footerSub}>{tripTime}</Text>
                       </View>
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.locLabel}>ESTIMATED DURATION</Text>
-                        <Text style={styles.footerVal}>
-                          {trip.packageType ?? "-"}
-                        </Text>
-                        <Text style={styles.footerSub}>Round Trip</Text>
+                        <Text style={styles.locLabel}>{tripMeta.label}</Text>
+                        <Text style={styles.footerVal}>{tripMeta.value}</Text>
+                        <Text style={styles.footerSub}>{tripMeta.sub}</Text>
                       </View>
                     </View>
                   </View>

@@ -13,6 +13,9 @@ import {
   getSettings,
   updateSettings,
   getPublicPrices,
+  getPublicInterstateRates,
+  upsertInterstateRateHandler,
+  deleteInterstateRateHandler,
   createPromo,
   getAllPromos,
   togglePromo,
@@ -42,6 +45,7 @@ const router = Router();
 router.post("/auth/login", loginLimiter, adminLogin);
 router.get("/public/prices", getPublicPrices);
 router.get("/public/addons", getPublicAddOns);
+router.get("/public/interstate-rates", getPublicInterstateRates);
 
 // All routes below require admin JWT
 router.use(authenticate, authorize(["ADMIN"]));
@@ -71,6 +75,9 @@ router.get("/drivers/available", getAvailableDrivers);
 // Settings / Pricing
 router.get("/settings", getSettings);
 router.patch("/settings", updateSettings);
+router.get("/interstate-rates", getPublicInterstateRates);
+router.put("/interstate-rates", upsertInterstateRateHandler);
+router.delete("/interstate-rates/:state", deleteInterstateRateHandler);
 
 // Promos
 router.post("/promos", createPromo);

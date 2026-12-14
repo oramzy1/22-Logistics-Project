@@ -2,5 +2,6 @@ import { useColorScheme as useColorSchemeCore } from 'react-native';
 
 export const useColorScheme = () => {
   const coreScheme = useColorSchemeCore();
-  return coreScheme === 'unspecified' ? 'light' : coreScheme;
+  // Newer RN can report 'unspecified' (not in its types); null means no preference.
+  return coreScheme === 'dark' ? 'dark' : 'light';
 };

@@ -15,14 +15,33 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { StatusBadge } from "@/components/dashboard/StatusBadge";
 import { Button } from "@/components/ui/button";
-import { Car, Loader2, MapPin, Clock, Package, CreditCard } from "lucide-react";
+import {
+  Car,
+  Loader2,
+  MapPin,
+  Clock,
+  Package,
+  CreditCard,
+  Plane,
+  CalendarDays,
+  Fuel,
+  Tag,
+} from "lucide-react";
+import {
+  airportServiceLabel,
+  isAirportTrip,
+  isMultiDayTrip,
+  multiDayTripLabel,
+} from "@/lib/tripLabels";
 import { useAssignDriver, useBookings } from "@/hooks/useAdminData";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
 
+import type { LucideIcon } from "lucide-react";
+import type { AdminBooking, AdminDriver } from "@/types/api";
 interface BookingDetailSheetProps {
-  booking: any | null;
+  booking: AdminBooking | null;
   open: boolean;
   onClose: () => void;
 }
@@ -38,7 +57,7 @@ export function BookingDetailSheet({
 
   const { data: availableDrivers } = useQuery({
     queryKey: ["available-drivers"],
-    queryFn: () => api.get<any>("/admin/drivers/available"),
+    queryFn: () => api.get<AdminDriver[]>("/admin/drivers/available"),
     enabled: assignOpen,
   });
 
@@ -58,7 +77,7 @@ export function BookingDetailSheet({
           setSelectedDriver("");
           onClose();
         },
-        onError: (e: any) => toast.error(e.message ?? "Assignment failed"),
+        onError: (e: Error) => toast.error(e.message ?? "Assignment failed"),
       },
     );
   };
@@ -170,6 +189,27 @@ export function BookingDetailSheet({
                 label="Package"
                 value={b.packageType ?? "-"}
               />
+              {isAirportTrip(b) && (
+                <Detail
+                  icon={Plane}
+                  label="Airport service"
+                  value={airportServiceLabel(b.airportService) || "Not specified"}
+                />
+              )}
+              {isMultiDayTrip(b) && (
+                <Detail
+                  icon={CalendarDays}
+                  label="Multi-day trip"
+                  value={multiDayTripLabel(b.multiDayTripType) || "-"}
+                />
+              )}
+              {b.duration && (
+                <Detail
+                  icon={Clock}
+                  label={isMultiDayTrip(b) ? "Days" : "Time slot"}
+                  value={b.duration}
+                />
+              )}
               <Detail
                 icon={Clock}
                 label="Scheduled"
@@ -202,6 +242,28 @@ export function BookingDetailSheet({
                     </span>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {(b.fuelAddOnAmount > 0 || b.discountAmount > 0 || b.outsidePH) && (
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                {b.fuelAddOnAmount > 0 && (
+                  <Detail
+                    icon={Fuel}
+                    label="Fueling"
+                    value={`₦${b.fuelAddOnAmount.toLocaleString()}`}
+                  />
+                )}
+                {b.discountAmount > 0 && (
+                  <Detail
+                    icon={Tag}
+                    label={`Promo${b.promoCode ? ` (${b.promoCode})` : ""}`}
+                    value={`-₦${b.discountAmount.toLocaleString()}`}
+                  />
+                )}
+                {b.outsidePH && (
+                  <Detail icon={MapPin} label="Outside PH" value="Yes" />
+                )}
               </div>
             )}
 
@@ -250,7 +312,7 @@ export function BookingDetailSheet({
                   No available drivers online
                 </p>
               ) : (
-                availableDrivers.map((d: any) => (
+                availableDrivers.map((d) => (
                   <label
                     key={d.id}
                     className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
@@ -309,7 +371,7 @@ const Detail = ({
   label,
   value,
 }: {
-  icon: any;
+  icon: LucideIcon;
   label: string;
   value: string;
 }) => (

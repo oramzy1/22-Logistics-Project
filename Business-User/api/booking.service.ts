@@ -17,7 +17,19 @@ export type BookingPayload = {
   notes?: string;
   promoCode?: string;
   paymentMethod?: "card" | "bank_transfer";
+  /** Display total only - the server computes the amount actually charged. */
   totalAmount: number;
+  addOnKeys?: string[];
+  fueling?: boolean;
+  customExtra?: string;
+  airportService?: string;
+  multiDayTripType?: string;
+  multiDayCount?: number;
+  expectedDropoffAt?: string;
+  /** Location inputs the server prices interstate / out-of-LGA fees from. */
+  pickupLGA?: string;
+  dropoffLGA?: string;
+  interstateState?: string;
 };
 
 export const BookingService = {

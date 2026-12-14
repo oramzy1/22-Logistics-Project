@@ -703,6 +703,31 @@ const handleSwitchToBusiness = async () => {
   );
 };
 
+const handleSwitchToIndividual = async () => {
+  Alert.alert(
+    "Switch to Individual Mode",
+    "Your account will switch back to Individual Mode. Your business details are kept, so you can switch back to Business Mode at any time.",
+    [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Switch",
+        onPress: async () => {
+          showLoading("Switching account...");
+          try {
+            const data = await UserService.switchToIndividual();
+            await updateUser(data.user);
+            showToast.success("Individual Mode enabled");
+          } catch (err: any) {
+            showToast.error(err?.response?.data?.message || "Could not switch mode");
+          } finally {
+            hideLoading();
+          }
+        },
+      },
+    ],
+  );
+};
+
   // if (isLoading) return <AccountSkeleton />;
 
   return (
@@ -779,7 +804,15 @@ const handleSwitchToBusiness = async () => {
   onPress={handleReferFriend}
 />
 
-{!isBusiness && (
+{isBusiness ? (
+  <ListItem
+    icon={User}
+    title="Switch to Individual Mode"
+    subtitle="Use personal scheduling and billing"
+    onPress={handleSwitchToIndividual}
+    isLast
+  />
+) : (
   <ListItem
     icon={BriefcaseBusiness}
     title="Switch to Business Mode"

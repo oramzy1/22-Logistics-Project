@@ -1,0 +1,111 @@
+"use strict";
+var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
+    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.getCustomExtraPrice = exports.getUpgradePrice = exports.getAirportFuelPrices = exports.getAirportPrices = exports.AIRPORT_SLUG = exports.getFuelPrices = void 0;
+exports.getPackagePrices = getPackagePrices;
+exports.getExtensionPrices = getExtensionPrices;
+const prisma_1 = __importDefault(require("./prisma"));
+function getPackagePrices() {
+    return __awaiter(this, void 0, void 0, function* () {
+        const settings = yield prisma_1.default.appSettings.findMany({
+            where: { key: { in: ['price_3_hours', 'price_6_hours', 'price_10_hours', 'price_airport', 'price_multiday', 'price_airport_upgrade_discount'] } }
+        });
+        const map = {};
+        for (const s of settings) {
+            const labels = {
+                price_3_hours: '3 Hours',
+                price_6_hours: '6 Hours',
+                price_10_hours: '10 Hours',
+                price_airport: 'Airport Schedule',
+                price_multiday: 'Multi-day',
+            };
+            if (s.key === 'price_airport_upgrade_discount') {
+                map['airport_upgrade_discount'] = parseFloat(s.value);
+                continue;
+            }
+            map[labels[s.key]] = parseFloat(s.value);
+        }
+        return map;
+    });
+}
+function getExtensionPrices() {
+    return __awaiter(this, void 0, void 0, function* () {
+        const settings = yield prisma_1.default.appSettings.findMany({
+            where: { key: { in: ['ext_price_1_hour', 'ext_price_2_hours', 'ext_price_3_hours'] } }
+        });
+        const map = {};
+        for (const s of settings) {
+            const labels = {
+                ext_price_1_hour: '1-Hours',
+                ext_price_2_hours: '2-Hours',
+                ext_price_3_hours: '3-Hours',
+            };
+            map[labels[s.key]] = parseFloat(s.value);
+        }
+        return map;
+    });
+}
+const getFuelPrices = () => __awaiter(void 0, void 0, void 0, function* () {
+    const settings = yield prisma_1.default.appSettings.findMany({
+        where: { key: { in: ["price_fuel_3_hours", "price_fuel_6_hours", "price_fuel_10_hours", "price_fuel_airport"] } },
+    });
+    const map = {
+        "3 Hours": 0, "6 Hours": 0, "10 Hours": 0, "Airport Schedule": 0,
+    };
+    const keyToPackage = {
+        price_fuel_3_hours: "3 Hours",
+        price_fuel_6_hours: "6 Hours",
+        price_fuel_10_hours: "10 Hours",
+        price_fuel_airport: "Airport Schedule",
+    };
+    settings.forEach((s) => { map[keyToPackage[s.key]] = parseFloat(s.value) || 0; });
+    return map;
+});
+exports.getFuelPrices = getFuelPrices;
+exports.AIRPORT_SLUG = {
+    AIRPORT_PICKUP: "pickup", AIRPORT_DROPOFF: "dropoff", AIRPORT_ROUND_TRIP: "roundtrip",
+};
+const HOURS_SLUG = { "3 Hours": "3_hours", "6 Hours": "6_hours", "10 Hours": "10_hours" };
+const getAirportPrices = () => __awaiter(void 0, void 0, void 0, function* () {
+    const keys = Object.values(exports.AIRPORT_SLUG).map((s) => `price_airport_${s}`);
+    const rows = yield prisma_1.default.appSettings.findMany({ where: { key: { in: [...keys, "price_airport"] } } });
+    const byKey = Object.fromEntries(rows.map((r) => [r.key, parseFloat(r.value) || 0]));
+    return Object.fromEntries(Object.entries(exports.AIRPORT_SLUG).map(([svc, slug]) => [svc, byKey[`price_airport_${slug}`] || byKey["price_airport"] || 0]));
+});
+exports.getAirportPrices = getAirportPrices;
+const getAirportFuelPrices = () => __awaiter(void 0, void 0, void 0, function* () {
+    const keys = Object.values(exports.AIRPORT_SLUG).map((s) => `price_fuel_airport_${s}`);
+    const rows = yield prisma_1.default.appSettings.findMany({ where: { key: { in: [...keys, "price_fuel_airport"] } } });
+    const byKey = {};
+    for (const r of rows) {
+        const n = parseFloat(r.value);
+        if (Number.isFinite(n))
+            byKey[r.key] = n;
+    }
+    return Object.fromEntries(Object.entries(exports.AIRPORT_SLUG).map(([svc, slug]) => { var _a, _b; return [svc, (_b = (_a = byKey[`price_fuel_airport_${slug}`]) !== null && _a !== void 0 ? _a : byKey["price_fuel_airport"]) !== null && _b !== void 0 ? _b : 0]; }));
+});
+exports.getAirportFuelPrices = getAirportFuelPrices;
+const getUpgradePrice = (service, fromPackage) => __awaiter(void 0, void 0, void 0, function* () {
+    const slug = exports.AIRPORT_SLUG[service], h = HOURS_SLUG[fromPackage];
+    if (!slug || !h)
+        return 0;
+    const s = yield prisma_1.default.appSettings.findUnique({ where: { key: `price_upgrade_${slug}_${h}` } });
+    return s ? parseFloat(s.value) || 0 : 0;
+});
+exports.getUpgradePrice = getUpgradePrice;
+const getCustomExtraPrice = () => __awaiter(void 0, void 0, void 0, function* () {
+    const s = yield prisma_1.default.appSettings.findUnique({ where: { key: "price_custom_extra" } });
+    return s ? parseFloat(s.value) || 2000 : 2000;
+});
+exports.getCustomExtraPrice = getCustomExtraPrice;

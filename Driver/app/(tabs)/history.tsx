@@ -15,6 +15,7 @@ import { AppHeader } from "@/src/ui/AppHeader";
 import EmptyState from "@/src/ui/EmptyState";
 import { useAppTheme } from "@/src/ui/useAppTheme";
 import { HistorySkeleton } from "@/src/ui/skeletons/HistorySkeleton";
+import { tripFooter } from "@/src/utils/tripLabels";
 
 export default function TripHistoryScreen() {
   const [trips, setTrips] = useState<any[]>([]);
@@ -111,7 +112,9 @@ export default function TripHistoryScreen() {
           <EmptyState Icon={Icon} title={title} subtitle={subtitle} />
         ) : (
           filteredTrips.map((req) => {
-            const isBusinessType = req.packageType === "BUSINESS";
+            const isBusinessType =
+              req.rideType === "BUSINESS" || req.customer?.role === "BUSINESS";
+            const footer = tripFooter(req);
             const scheduledDate = req.scheduledAt
               ? new Date(req.scheduledAt).toLocaleDateString("en-NG", {
                   month: "short",
@@ -261,13 +264,9 @@ export default function TripHistoryScreen() {
                       <Text style={styles.rideFooterSub}>{scheduledTime}</Text>
                     </View>
                     <View>
-                      <Text style={styles.rideMetaLabel}>
-                        ESTIMATED DURATION
-                      </Text>
-                      <Text style={styles.rideFooterVal}>
-                        {req.packageType ?? "-"}
-                      </Text>
-                      <Text style={styles.rideFooterSub}>Round Trip</Text>
+                      <Text style={styles.rideMetaLabel}>{footer.label}</Text>
+                      <Text style={styles.rideFooterVal}>{footer.value}</Text>
+                      <Text style={styles.rideFooterSub}>{footer.sub}</Text>
                     </View>
                   </View>
                 </View>

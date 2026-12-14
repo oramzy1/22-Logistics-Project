@@ -14,7 +14,6 @@ import { Text } from "../../components/AppText";
 import { LocationInput } from "@/src/ui/LocationInput";
 import { OutOfLGAModal } from "@/src/ui/OutOfLGAModal";
 import {
-  INTERSTATE_STATES,
   PH_LGAS,
   STANDARD_SERVICE_LGAS,
   OUT_OF_LGA_FEE,
@@ -54,6 +53,14 @@ import { usePrices, formatPrice } from "@/hooks/usePrices";
 import apiClient from "@/api/api";
 import { showToast } from "../utils/toast";
 import { TimeSlotPicker } from "@/src/ui/TimeSlotPicker";
+import { useInterstateRates } from "@/hooks/useInterstateRates";
+import { airportServiceLabel } from "@/src/utils/tripLabels";
+
+export type PriceLine = { key: string; label: string; amount: number; detail?: string };
+const naira = (n: number) => `₦${Math.round(n).toLocaleString()}`;
+const PACKAGE_TYPE: Record<string, string> = {
+  "3h": "3 Hours", "6h": "6 Hours", "10h": "10 Hours", multi: "Multi-day", airport: "Airport Schedule",
+};
 
 type RidePackage = {
   id: "3h" | "6h" | "10h" | "multi" | "airport";
@@ -76,6 +83,7 @@ export default function ScheduleTabScreen() {
   const { selectedPackage, setSelectedPackage } = useSchedule();
   const [extrasEnabled, setExtrasEnabled] = useState(true);
   const { prices } = usePrices();
+  const interstateRates = useInterstateRates();
   const { isBusiness } = useAuth();
   // const [pickupLocation, setPickupLocation] = useState("");
   // const [dropoffLocation, setDropoffLocation] = useState("");
@@ -128,6 +136,10 @@ const [fieldErrors, setFieldErrors] = useState<Record<string, boolean>>({});
   const isAirportSchedule = selectedPackage === "airport";
   const isMultiSchedule = selectedPackage === "multi";
   const isInterState = isMultiSchedule && multiDayTripType === "INTER_STATE";
+  const interstateRatePerDay = interstateLocation
+    ? interstateRates.find((r) => r.state === interstateLocation.label)?.pricePerDay ?? interstateLocation.price
+    : 0;
+  const interstateDays = isMultiSchedule ? multiDayCount : 1;
 const showFreeTextDropoff = !!interstateLocation || isInterState;
 
   const validatePromo = async () => {
@@ -267,12 +279,6 @@ const validatePickupSelection = (
   return true;
 };
 
-  const getInterstatePrice = (value: string) => {
-    if (!value) return 0;
-
-    const match = value.match(/₦([\d,]+)/);
-    return match ? parseInt(match[1].replace(/,/g, ""), 10) : 0;
-  };
 
   // Computed - concatenates into the string the backend already expects, no schema change
   const pickupLocation = [
@@ -309,65 +315,78 @@ const validatePickupSelection = (
   );
   const customExtraUnit = (prices as Record<string, number>).price_custom_extra ?? 2000;
 
-  // Replace the total useMemo base price lookup:
-  const total = useMemo(() => {
-    const base =
-      pkg === "3h"
-        ? prices.price_3_hours
-        : pkg === "6h"
-          ? prices.price_6_hours
-          : pkg === "10h"
-            ? prices.price_10_hours
-            : pkg === "airport"
-              ? (prices as Record<string, number>)[`price_airport_${AIRPORT_SLUG[airportService]}`] ?? 0
-              : /* multi/airport */ (prices.price_multiday ?? 0) * multiDayCount;
+  // Everything the customer will pay for, itemised. The server recomputes the
+  // same lines on submit and its figures are shown on the confirmation screen.
+  const lineItems = useMemo<PriceLine[]>(() => {
+    const p = prices as Record<string, number>;
+    const lines: PriceLine[] = [];
 
-    const add = (k: keyof typeof extras, amount: number) =>
-      extrasEnabled && extras[k] ? amount : 0;
+    if (pkg === "airport") {
+      lines.push({
+        key: "base",
+        label: `${airportServiceLabel(airportService) || "Airport"} rate`,
+        amount: p[`price_airport_${AIRPORT_SLUG[airportService]}`] ?? 0,
+      });
+    } else if (pkg === "multi") {
+      const perDay = prices.price_multiday ?? 0;
+      lines.push({
+        key: "base",
+        label: "Multi-day rate",
+        amount: perDay * multiDayCount,
+        detail: `${naira(perDay)}/day × ${multiDayCount} day${multiDayCount > 1 ? "s" : ""}`,
+      });
+    } else {
+      const base = pkg === "3h" ? prices.price_3_hours : pkg === "6h" ? prices.price_6_hours : prices.price_10_hours;
+      lines.push({ key: "base", label: `${PACKAGE_TYPE[pkg]} rate`, amount: base ?? 0 });
+    }
 
-// const fuelPrice =
-//   pkg === "multi"
-//     ? 0
-//     : isAirportSchedule
-//       ? fuelPriceForPackage()       
-//       : add("fueling", fuelPriceForPackage());
+    if (interstateLocation) {
+      lines.push({
+        key: "interstate",
+        label: `Interstate: ${interstateLocation.label}`,
+        amount: interstateRatePerDay * interstateDays,
+        detail: `${naira(interstateRatePerDay)}/day × ${interstateDays} day${interstateDays > 1 ? "s" : ""}`,
+      });
+    }
 
-const fuelPrice = pkg === "multi" ? 0 : isAirportSchedule ? fuelPriceForPackage()
-  : extrasEnabled && extras.fueling ? fuelPriceForPackage() : 0;
+    if (extrasEnabled) {
+      visibleAddOns
+        .filter((a) => selectedAddOnKeys.includes(a.key))
+        .forEach((a) => lines.push({ key: `addon:${a.key}`, label: a.label, amount: a.price }));
+    }
 
-    const customExtraPrice =
-      extrasEnabled && extras.customExtra.trim().length > 0 ? customExtraUnit : 0;
+    if (pkg === "airport") {
+      lines.push({ key: "fuel", label: "Fueling (Included)", amount: fuelPriceForPackage() });
+    } else if (pkg !== "multi" && extrasEnabled && extras.fueling) {
+      lines.push({ key: "fuel", label: "Fueling (Pre-paid)", amount: fuelPriceForPackage() });
+    }
 
-    const interstatePrice = interstateLocation?.price || 0;
-    const outOfLGAFee =
-      (pickupLGA && !PH_LGAS.includes(pickupLGA) ? OUT_OF_LGA_FEE : 0) +
-      (!interstateLocation && dropoffLGA && !PH_LGAS.includes(dropoffLGA)
-        ? OUT_OF_LGA_FEE
-        : 0);
+    if (extrasEnabled && extras.customExtra.trim()) {
+      lines.push({ key: "custom", label: `Other: ${extras.customExtra.trim()}`, amount: customExtraUnit });
+    }
 
-    return (
-      base +
-      interstatePrice +
-      outOfLGAFee +
-       selectedAddOnsTotal +
-       fuelPrice +
-       customExtraPrice
-    );
+    if (pickupLGA && !PH_LGAS.includes(pickupLGA)) {
+      lines.push({ key: "lga:pickup", label: `Pick-up outside PH (${pickupLGA})`, amount: OUT_OF_LGA_FEE });
+    }
+    if (!interstateLocation && dropoffLGA && !PH_LGAS.includes(dropoffLGA)) {
+      lines.push({ key: "lga:dropoff", label: `Drop-off outside PH (${dropoffLGA})`, amount: OUT_OF_LGA_FEE });
+    }
+    return lines;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    extras,
-    extrasEnabled,
-    pkg,
-    interstateLocation,
-    pickupLGA,
-    dropoffLGA,
-    prices,
-    airportService,
-    selectedAddOnsTotal,
-    customExtraUnit,
-    multiDayCount
+    extras, extrasEnabled, pkg, interstateLocation, interstateRatePerDay, interstateDays,
+    pickupLGA, dropoffLGA, prices, airportService, visibleAddOns, selectedAddOnKeys,
+    customExtraUnit, multiDayCount,
   ]);
 
+  const total = useMemo(() => lineItems.reduce((sum, l) => sum + l.amount, 0), [lineItems]);
+
   const selectedTitle = PACKAGES.find((p) => p.id === pkg)?.title ?? "3-Hours";
+
+  // A promo preview is only valid for the total it was checked against.
+  useEffect(() => {
+    setPromoResult(null);
+  }, [total]);
 
   const effectiveTotal = promoResult ? promoResult.finalAmount : total;
   const totalLabel = `₦${effectiveTotal.toLocaleString()}`;
@@ -533,6 +552,10 @@ if (expectedDropoff && pkg !== "multi" && !isWithinOperatingHours(expectedDropof
 multiDayTripType: isMultiSchedule ? multiDayTripType : undefined,
 multiDayCount: isMultiSchedule ? multiDayCount : undefined,
 expectedDropoffAt: expectedDropoff?.toISOString(),
+        // Structured locations: the server computes interstate / out-of-LGA fees from these.
+        pickupLGA: pickupLGA || undefined,
+        dropoffLGA: interstateLocation ? undefined : dropoffLGA || undefined,
+        interstateState: interstateLocation?.label,
         outsidePH:
           !!interstateLocation ||
           (!!pickupLGA && !PH_LGAS.includes(pickupLGA)) ||
@@ -540,7 +563,7 @@ expectedDropoffAt: expectedDropoff?.toISOString(),
             !!dropoffLGA &&
             !PH_LGAS.includes(dropoffLGA)),
         addOns: addOnsList,
-        addOnsKeys: extrasEnabled ? selectedAddOnKeys : [],
+        addOnKeys: extrasEnabled ? selectedAddOnKeys : [],
         fueling: extrasEnabled && extras.fueling,
         customExtra: extrasEnabled ? extras.customExtra.trim() || undefined : undefined,
         scheduledAt: combinedPickup.toISOString(),
@@ -564,15 +587,15 @@ expectedDropoffAt: expectedDropoff?.toISOString(),
             .join(" | ") || undefined,
       };
 
-      const { payment, booking } = await createBooking(payload);
+      const { payment, booking, pricing } = await createBooking(payload);
 
-      console.log("Your Payload", payload);
-
+      // Prefer the server's fee breakdown (authoritative); fall back for older servers.
       const outOfLGAFeeValue =
-  (pickupLGA && !PH_LGAS.includes(pickupLGA) ? OUT_OF_LGA_FEE : 0) +
-  (!interstateLocation && dropoffLGA && !PH_LGAS.includes(dropoffLGA)
-    ? OUT_OF_LGA_FEE
-    : 0);
+        pricing?.outOfLGAFee ??
+        (pickupLGA && !PH_LGAS.includes(pickupLGA) ? OUT_OF_LGA_FEE : 0) +
+          (!interstateLocation && dropoffLGA && !PH_LGAS.includes(dropoffLGA)
+            ? OUT_OF_LGA_FEE
+            : 0);
 
       const fuelAmountValue =
   pkg === "multi"
@@ -603,7 +626,15 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
           timeSlot: resolvedTimeSlot,
           fuelIncluded: isAirportSchedule ? "true" : undefined,
           promoCode: promoResult ? promoCode.toUpperCase() : undefined,
-          promoDiscount: promoResult ? String(promoResult.discountAmount) : undefined,
+          promoDiscount:
+            pricing?.discountAmount
+              ? String(pricing.discountAmount)
+              : promoResult
+                ? String(promoResult.discountAmount)
+                : undefined,
+         // Server-computed line items (fallback: the on-screen estimate).
+         priceItems: JSON.stringify(pricing?.items ?? lineItems),
+         subtotal: String(pricing?.subtotal ?? total),
          outOfLGAFee: outOfLGAFeeValue > 0
       ? String(outOfLGAFeeValue)
       : undefined,
@@ -760,13 +791,29 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
   </>
 )}
           {isInterState && (
-            <DropdownInput
-              label="Select Interstate Location (outside Rivers State)"
-              placeholder="Choose your destination"
-              value={interstateLocation}
-              onSelect={setInterstateLocation}
-              options={INTERSTATE_STATES}
-            />
+            <>
+              <DropdownInput
+                label="Select Interstate Location (outside Rivers State)"
+                placeholder="Choose your destination"
+                value={interstateLocation?.label ?? null}
+                onSelect={(state: string | null) => {
+                  const rate = interstateRates.find((r) => r.state === state);
+                  setInterstateLocation(rate ? { label: rate.state, price: rate.pricePerDay } : null);
+                }}
+                options={interstateRates.map((r) => ({
+                  label: `${r.state} — ${naira(r.pricePerDay)}/day`,
+                  value: r.state,
+                }))}
+              />
+              <InfoBanner
+                variant="info"
+                text={
+                  interstateLocation
+                    ? `Interstate travel to ${interstateLocation.label} is charged ${naira(interstateRatePerDay)} per day, on top of the ${naira(prices.price_multiday ?? 0)}/day multi-day rate: ${naira(interstateRatePerDay)} × ${interstateDays} day${interstateDays > 1 ? "s" : ""} = ${naira(interstateRatePerDay * interstateDays)}.`
+                    : "Interstate destinations are charged per day, on top of the multi-day rate. The price for each state is shown in the list."
+                }
+              />
+            </>
           )}
           {/* <DateTimePickerInput
             label="Select Schedule Date & Time"
@@ -877,10 +924,12 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
   onLGASelect={(lga) => handleLGASelect("dropoff", lga)}
 />
           )}
-          <InfoBanner
-            variant="warning"
-            text="Note: you are responsible for fueling the vehicle during your trip."
-          />
+          {!isAirportSchedule && !(extrasEnabled && extras.fueling) && (
+            <InfoBanner
+              variant="warning"
+              text="Note: you are responsible for fueling the vehicle during your trip."
+            />
+          )}
           <View style={styles.rowBetween}>
             <Text style={styles.h2}>Add Extras to Your Ride</Text>
             <AppSwitch value={extrasEnabled} onValueChange={setExtrasEnabled} />
@@ -929,7 +978,7 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
                   !extrasEnabled && styles.customExtraDisabled,
                 ]}
               >
-                Other (₦2,000)
+                Other ({naira(customExtraUnit)})
               </Text>
               <FormInput
                 placeholder="Describe your extra…"
@@ -976,7 +1025,29 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
               {promoResult.discountAmount.toLocaleString()}
             </Text>
           )}
-          <Text style={styles.h2}>Total Amount accumulated</Text>
+          <Text style={styles.h2}>Price Breakdown</Text>
+          <View style={styles.breakdownCard}>
+            {lineItems.map((l) => (
+              <View key={l.key} style={styles.breakdownRow}>
+                <View style={{ flex: 1, paddingRight: 12 }}>
+                  <Text style={styles.breakdownLabel}>{l.label}</Text>
+                  {l.detail ? <Text style={styles.breakdownDetail}>{l.detail}</Text> : null}
+                </View>
+                <Text style={styles.breakdownValue}>{naira(l.amount)}</Text>
+              </View>
+            ))}
+            <View style={[styles.breakdownRow, !promoResult && styles.breakdownRowLast]}>
+              <Text style={[styles.breakdownLabel, styles.breakdownStrong]}>Subtotal</Text>
+              <Text style={[styles.breakdownValue, styles.breakdownStrong]}>{naira(total)}</Text>
+            </View>
+            {promoResult ? (
+              <View style={[styles.breakdownRow, styles.breakdownRowLast]}>
+                <Text style={styles.breakdownLabel}>Promo ({promoCode})</Text>
+                <Text style={[styles.breakdownValue, { color: "#16a34a" }]}>-{naira(promoResult.discountAmount)}</Text>
+              </View>
+            ) : null}
+          </View>
+          <Text style={styles.h2}>Total Amount</Text>
           <View style={styles.totalBox}>
             <Text style={styles.totalText}>{totalLabel}</Text>
           </View>
@@ -1126,6 +1197,27 @@ packagePrice: {
 },
 includedFuelText: { fontSize: 13, color: themeColors.text, fontWeight: "600" },
 includedFuelValue: { fontSize: 13, color: themeColors.textSecondary },
+    breakdownCard: {
+      borderRadius: radius.lg,
+      borderWidth: 1,
+      borderColor: themeColors.border,
+      backgroundColor: themeColors.background,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 4,
+    },
+    breakdownRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "flex-start",
+      paddingVertical: 10,
+      borderBottomWidth: 1,
+      borderBottomColor: themeColors.border,
+    },
+    breakdownRowLast: { borderBottomWidth: 0 },
+    breakdownLabel: { fontSize: 13, color: themeColors.textSecondary },
+    breakdownDetail: { fontSize: 11, color: themeColors.textSecondary, marginTop: 2, opacity: 0.8 },
+    breakdownValue: { fontSize: 13, fontWeight: "500", color: themeColors.text },
+    breakdownStrong: { fontWeight: "700", color: themeColors.text },
     totalBox: {
       height: 56,
       borderRadius: radius.md,

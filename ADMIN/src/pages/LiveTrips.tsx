@@ -7,7 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { serviceSummary } from "@/lib/tripLabels";
 
+import type { AdminBooking, Paginated } from "@/types/api";
 const TABS = [
   "Trip information",
   "Driver's information",
@@ -24,13 +26,15 @@ async function geocode(address: string): Promise<[number, number] | null> {
     );
     const data = await res.json();
     if (data[0]) return [parseFloat(data[0].lat), parseFloat(data[0].lon)];
-  } catch {}
+  } catch {
+    // Geocoding is best-effort; the map falls back to a default view.
+  }
   return null;
 }
 
 const LiveTrips = () => {
-  const [trips, setTrips] = useState<any[]>([]);
-  const [active, setActive] = useState<any>(null);
+  const [trips, setTrips] = useState<AdminBooking[]>([]);
+  const [active, setActive] = useState<AdminBooking | null>(null);
   const [tab, setTab] = useState(0);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -51,9 +55,9 @@ const LiveTrips = () => {
   const fetchTrips = async () => {
     try {
       const [accepted, inProgress, arrived] = await Promise.all([
-        api.get<any>("/admin/bookings", { status: "ACCEPTED", limit: "50" }),
-        api.get<any>("/admin/bookings", { status: "IN_PROGRESS", limit: "50" }),
-        api.get<any>("/admin/bookings", { status: "ARRIVED", limit: "50" })
+        api.get<Paginated<"bookings", AdminBooking>>("/admin/bookings", { status: "ACCEPTED", limit: "50" }),
+        api.get<Paginated<"bookings", AdminBooking>>("/admin/bookings", { status: "IN_PROGRESS", limit: "50" }),
+        api.get<Paginated<"bookings", AdminBooking>>("/admin/bookings", { status: "ARRIVED", limit: "50" })
       ]);
       const list = [
         ...(accepted?.bookings ?? []),
@@ -61,7 +65,7 @@ const LiveTrips = () => {
         ...(arrived?.bookings ?? []),
       ];
       setTrips(list);
-      setActive((prev: any) => {
+      setActive((prev: AdminBooking | null) => {
         if (!prev) return list[0] ?? null;
         const refreshed = list.find((t) => t.id === prev.id);
         return refreshed ?? prev;
@@ -72,7 +76,7 @@ const LiveTrips = () => {
       setLoading(false);
     }
   };
-  const buildMapUrl = async (trip: any) => {
+  const buildMapUrl = async (trip: AdminBooking) => {
     setGeocoding(true);
     try {
       const pickup = await geocode(trip.pickupAddress);
@@ -238,7 +242,7 @@ const LiveTrips = () => {
                 <Navigation className="h-4 w-4 text-accent shrink-0" />
                 <div>
                   <p className="text-muted-foreground">Package</p>
-                  <p className="font-medium">{active.packageType}</p>
+                  <p className="font-medium">{serviceSummary(active)}</p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -307,7 +311,7 @@ const LiveTrips = () => {
                   </div>
                   <div>
                     <p className="text-muted-foreground">Package</p>
-                    <p className="font-medium">{active.packageType}</p>
+                    <p className="font-medium">{serviceSummary(active)}</p>
                   </div>
                   <div>
                     <p className="text-muted-foreground">Add Ons</p>
@@ -420,7 +424,7 @@ const LiveTrips = () => {
                     </div>
                     <div>
                       <p className="text-muted-foreground">Trip Type</p>
-                      <p className="font-medium">{active.packageType}</p>
+                      <p className="font-medium">{serviceSummary(active)}</p>
                     </div>
                     <div>
                       <p className="text-muted-foreground">Customer ID</p>

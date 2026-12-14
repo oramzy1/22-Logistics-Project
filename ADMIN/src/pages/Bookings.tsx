@@ -30,7 +30,9 @@ import { BookingDetailSheet } from "@/components/dashboard/BookingDetailSheet";
 import { DateRangeFilter } from "@/components/dashboard/DateRangeFilter";
 import { useLocation } from "react-router-dom";
 import { exportCSV, exportPDF } from "@/lib/export";
+import { serviceSummary } from "@/lib/tripLabels";
 
+import type { AdminBooking } from "@/types/api";
 const Bookings = () => {
   const [params, setParams] = useState<Record<string, string>>({
     page: "1",
@@ -40,7 +42,7 @@ const Bookings = () => {
   const { data, isLoading } = useBookings(params);
   const { data: stats } = useBookingStats();
   const cancel = useCancelBooking();
-  const [selectedBooking, setSelectedBooking] = useState<any | null>(null);
+  const [selectedBooking, setSelectedBooking] = useState<AdminBooking | null>(null);
 
   const bookings = data?.bookings ?? [];
   const total = data?.total ?? 0;
@@ -51,7 +53,7 @@ const Bookings = () => {
   useEffect(() => {
     const id = location.state?.highlightId;
     if (!id || !bookings.length) return;
-    const found = bookings.find((b: any) => b.id === id);
+    const found = bookings.find((b) => b.id === id);
     if (found) {
       setSelectedBooking(found);
       window.history.replaceState({}, "");
@@ -62,11 +64,11 @@ const Bookings = () => {
     exportCSV(
       "bookings",
       ["Booking ID", "Customer", "Type", "Package", "Amount", "Date", "Status"],
-      bookings.map((b: any) => [
+      bookings.map((b) => [
         b.trackingId ?? b.id,
         b.customer?.name,
         b.rideType,
-        b.packageType,
+        serviceSummary(b),
         b.totalAmount,
         new Date(b.createdAt).toLocaleString(),
         b.status,
@@ -78,11 +80,11 @@ const Bookings = () => {
       "bookings",
       "Bookings Report",
       ["Booking ID", "Customer", "Type", "Package", "Amount", "Date", "Status"],
-      bookings.map((b: any) => [
+      bookings.map((b) => [
         b.trackingId ?? b.id,
         b.customer?.name,
         b.rideType,
-        b.packageType,
+        serviceSummary(b),
         `₦${b.totalAmount?.toLocaleString()}`,
         new Date(b.createdAt).toLocaleString(),
         b.status,
@@ -242,7 +244,7 @@ const Bookings = () => {
                   </td>
                 </tr>
               ) : (
-                bookings.map((b: any) => (
+                bookings.map((b) => (
                   <tr
                     key={b.id}
                     className="border-b border-border/60 last:border-0"
@@ -255,7 +257,7 @@ const Bookings = () => {
                     </td>
                     <td className="py-3">{b.customer?.name ?? "-"}</td>
                     <td className="py-3 text-muted-foreground">{b.rideType}</td>
-                    <td className="py-3">{b.packageType ?? "-"}</td>
+                    <td className="py-3">{serviceSummary(b)}</td>
                     <td className="py-3">₦{b.totalAmount?.toLocaleString()}</td>
                     <td className="py-3 text-muted-foreground text-xs">
                       {new Date(b.createdAt).toLocaleString()}

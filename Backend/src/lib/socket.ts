@@ -1,12 +1,59 @@
 // backend/src/lib/socket.ts
 import { Server as HttpServer } from "http";
 import { Server as SocketServer, Socket } from "socket.io";
-import jwt from "jsonwebtoken";
 import { createNotification } from "./notifications";
 import prisma from "./prisma";
+import { verifyAuthToken } from "./jwt";
 
 let io: SocketServer;
 const onlineUsers = new Set<string>();
+
+const MAX_MESSAGE_LENGTH = 2000;
+
+type SocketUser = { id: string; role: string; name: string };
+
+const userOf = (socket: Socket): SocketUser => socket.data.user as SocketUser;
+const isStr = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length < 200;
+
+/**
+ * Returns the booking if `userId` is its customer or driver (admins may read any).
+ * The counterparty is the other side of the trip, used as the only allowed
+ * recipient for chat/call events - never a client-supplied user id.
+ */
+async function tripAccess(bookingId: unknown, user: SocketUser) {
+  if (!isStr(bookingId)) return null;
+  const booking = await prisma.booking.findUnique({
+    where: { id: bookingId },
+    select: { id: true, customerId: true, driverId: true },
+  });
+  if (!booking) return null;
+  const isCustomer = booking.customerId === user.id;
+  const isDriver = !!booking.driverId && booking.driverId === user.id;
+  if (!isCustomer && !isDriver && user.role !== "ADMIN") return null;
+  const counterpartyId = isCustomer ? booking.driverId : isDriver ? booking.customerId : null;
+  return { booking, isParticipant: isCustomer || isDriver, counterpartyId };
+}
+
+// WebRTC signaling is relayed socket-to-socket. Only relay between two sockets
+// whose users are the customer and driver of the same booking.
+const signalPairs = new Map<string, Set<string>>();
+const allowPair = (a: string, b: string) => {
+  if (!signalPairs.has(a)) signalPairs.set(a, new Set());
+  if (!signalPairs.has(b)) signalPairs.set(b, new Set());
+  signalPairs.get(a)!.add(b);
+  signalPairs.get(b)!.add(a);
+};
+
+async function canSignal(from: Socket, targetSocketId: unknown, bookingId?: unknown) {
+  if (!isStr(targetSocketId)) return false;
+  if (signalPairs.get(from.id)?.has(targetSocketId)) return true;
+  const target = io.sockets.sockets.get(targetSocketId);
+  if (!target?.data.user) return false;
+  const access = await tripAccess(bookingId, userOf(from));
+  if (!access?.isParticipant || access.counterpartyId !== userOf(target).id) return false;
+  allowPair(from.id, targetSocketId);
+  return true;
+}
 
 export const initSocket = (httpServer: HttpServer): SocketServer => {
   io = new SocketServer(httpServer, {
@@ -14,72 +61,86 @@ export const initSocket = (httpServer: HttpServer): SocketServer => {
     transports: ["websocket", "polling"],
   });
 
-  io.on("connection", (socket: Socket) => {
-    console.log(
-      `🔌 Socket connected: ${socket.id} | Total: ${io.engine.clientsCount}`,
-    );
+  // ── Authenticate every connection (JWT in handshake auth or Authorization header)
+  io.use(async (socket, next) => {
+    try {
+      const raw =
+        (socket.handshake.auth?.token as string | undefined) ??
+        socket.handshake.headers.authorization?.replace(/^Bearer /, "");
+      if (!raw) return next(new Error("unauthorized"));
+      const decoded = verifyAuthToken(raw);
+      const user = await prisma.user.findUnique({
+        where: { id: decoded.id },
+        select: { id: true, role: true, name: true, isActive: true, isDeleted: true },
+      });
+      if (!user || !user.isActive || user.isDeleted) return next(new Error("unauthorized"));
+      socket.data.user = { id: user.id, role: user.role, name: user.name } satisfies SocketUser;
+      next();
+    } catch {
+      next(new Error("unauthorized"));
+    }
+  });
 
-    socket.on("join", (userId: string) => {
-      socket.data.userId = userId;
-      socket.join(`user:${userId}`);
-      console.log(
-        `📡 User ${userId} joined room user:${userId} [socket: ${socket.id}]`,
-      );
-      onlineUsers.add(userId);
+  io.on("connection", (socket: Socket) => {
+    const me = userOf(socket);
+    // A socket only ever joins its own user room.
+    socket.join(`user:${me.id}`);
+    socket.data.userId = me.id;
+    onlineUsers.add(me.id);
+
+    // Legacy event: the argument is ignored, the room comes from the token.
+    socket.on("join", () => {
+      socket.join(`user:${me.id}`);
     });
 
-    socket.on("join_driver", (driverProfileId: string) => {
-      socket.join(`driver:${driverProfileId}`);
+    socket.on("join_driver", async () => {
+      if (me.role !== "DRIVER") return;
+      const profile = await prisma.driverProfile.findUnique({
+        where: { userId: me.id },
+        select: { id: true },
+      });
+      if (!profile) return;
+      socket.join(`driver:${profile.id}`);
       socket.join("drivers:available");
-      console.log(
-        `📡 Driver ${driverProfileId} joined driver:${driverProfileId} + drivers:available [socket: ${socket.id}]`,
-      );
     });
 
     socket.on("join_pool", () => {
-      socket.join("drivers:available");
-      console.log(`📡 Socket ${socket.id} joined available pool`);
+      if (me.role === "DRIVER") socket.join("drivers:available");
     });
 
-    socket.on("join_admin", (token: string) => {
-      try {
-        const decoded = jwt.verify(
-          token,
-          process.env.JWT_SECRET || "secret",
-        ) as { id: string; role: string };
-        if (decoded.role !== "ADMIN") {
-          socket.emit("admin:error", { message: "Unauthorized" });
-          return;
-        }
-        socket.join("admin:dashboard");
-        // Tag the socket so we can reference the adminId in emitToAdmin if needed
-        socket.data.adminId = decoded.id;
-        console.log(
-          `📡 Admin ${decoded.id} joined admin:dashboard [socket: ${socket.id}]`,
-        );
-        socket.emit("admin:joined", { message: "Connected to admin channel" });
-      } catch {
-        socket.emit("admin:error", { message: "Invalid or expired token" });
+    // Legacy event: the token argument is ignored, role comes from the handshake.
+    socket.on("join_admin", () => {
+      if (me.role !== "ADMIN") {
+        socket.emit("admin:error", { message: "Unauthorized" });
+        return;
       }
+      socket.join("admin:dashboard");
+      socket.data.adminId = me.id;
+      socket.emit("admin:joined", { message: "Connected to admin channel" });
     });
 
-    socket.on("support:join_ticket", (ticketId: string) => {
+    socket.on("support:join_ticket", async (ticketId: unknown) => {
+      if (!isStr(ticketId)) return;
+      const ticket = await prisma.supportTicket.findUnique({
+        where: { id: ticketId },
+        select: { userId: true },
+      });
+      if (!ticket || (ticket.userId !== me.id && me.role !== "ADMIN")) return;
       socket.join(`ticket:${ticketId}`);
-      console.log(`📡 Socket ${socket.id} joined ticket:${ticketId}`);
     });
 
-    socket.on("support:leave_ticket", (ticketId: string) => {
-      socket.leave(`ticket:${ticketId}`);
+    socket.on("support:leave_ticket", (ticketId: unknown) => {
+      if (isStr(ticketId)) socket.leave(`ticket:${ticketId}`);
     });
 
-    // Fetch message history when joining
-    socket.on("trip:join", async (bookingId: string) => {
-      socket.join(`trip:${bookingId}`);
-
-      // Send message history to the joining client
+    // Join a trip room and receive its message history
+    socket.on("trip:join", async (bookingId: unknown) => {
       try {
+        const access = await tripAccess(bookingId, me);
+        if (!access) return;
+        socket.join(`trip:${access.booking.id}`);
         const history = await prisma.tripMessages.findMany({
-          where: { bookingId, archivedAt: null },
+          where: { bookingId: access.booking.id, archivedAt: null },
           orderBy: { createdAt: "asc" },
         });
         socket.emit(
@@ -99,219 +160,147 @@ export const initSocket = (httpServer: HttpServer): SocketServer => {
       }
     });
 
-    socket.on("trip:leave", (bookingId: string) => {
-      socket.leave(`trip:${bookingId}`);
+    socket.on("trip:leave", (bookingId: unknown) => {
+      if (isStr(bookingId)) socket.leave(`trip:${bookingId}`);
     });
 
-    // Replace the existing trip:send_message handler:
-    socket.on(
-      "trip:send_message",
-      async (data: {
-        targetUserId: string;
-        message: string;
-        sender: string;
-        senderId: string;
-        bookingId: string;
-        timestamp: string;
-      }) => {
-        try {
-          // Persist to DB
-          const saved = await prisma.tripMessages.create({
-            data: {
-              bookingId: data.bookingId,
-              senderId: data.senderId,
-              senderName: data.sender,
-              message: data.message,
-            },
-          });
-
-          const payload = {
-            id: saved.id,
-            message: saved.message,
-            sender: saved.senderName,
-            senderId: saved.senderId,
-            bookingId: saved.bookingId,
-            timestamp: saved.createdAt.toISOString(),
-            isRead: false,
-          };
-
-          // Send to recipient
-          io.to(`user:${data.targetUserId}`).emit("trip:new_message", payload);
-
-          // Echo to sender (to replace optimistic message with real ID)
-          socket.emit("trip:message_sent", payload);
-
-          // Push notification to recipient
-          const recipient = await prisma.user.findUnique({
-            where: { id: data.targetUserId },
-            select: { pushToken: true, name: true },
-          });
-
-          const isOnline = onlineUsers.has(data.targetUserId);
-
-          if (recipient?.pushToken && !isOnline) {
-            // Use your existing push notification utility
-            await fetch("https://exp.host/--/api/v2/push/send", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                to: recipient.pushToken,
-                title: `Message from ${data.sender}`,
-                body: data.message.slice(0, 100),
-                data: { type: "trip_message", bookingId: data.bookingId },
-                sound: "default",
-                badge: 1,
-              }),
-            });
-          }
-
-          // Save in-app notification
-          if (!isOnline) {
-            await createNotification(
-              data.targetUserId,
-              `Message from ${data.sender}`,
-              data.message.slice(0, 80),
-              "TRIP_MESSAGE",
-              data.bookingId,
-            );
-          }
-        } catch (err) {
-          console.error("trip:send_message error:", err);
-          socket.emit("trip:message_error", {
-            error: "Failed to send message",
-          });
+    // Sender, sender name and recipient all come from the server, never the client.
+    socket.on("trip:send_message", async (data: { message?: unknown; bookingId?: unknown }) => {
+      try {
+        const text = typeof data?.message === "string" ? data.message.trim() : "";
+        if (!text || text.length > MAX_MESSAGE_LENGTH) {
+          socket.emit("trip:message_error", { error: "Invalid message" });
+          return;
         }
-      },
-    );
+        const access = await tripAccess(data?.bookingId, me);
+        if (!access?.isParticipant || !access.counterpartyId) {
+          socket.emit("trip:message_error", { error: "Not allowed" });
+          return;
+        }
+        const targetUserId = access.counterpartyId;
 
-    // Mark messages as read
-    socket.on(
-      "trip:mark_read",
-      async (data: { bookingId: string; readerUserId: string }) => {
-        await prisma.tripMessages.updateMany({
-          where: {
-            bookingId: data.bookingId,
-            senderId: { not: data.readerUserId },
-            isRead: false,
+        const saved = await prisma.tripMessages.create({
+          data: {
+            bookingId: access.booking.id,
+            senderId: me.id,
+            senderName: me.name,
+            message: text,
           },
+        });
+
+        const payload = {
+          id: saved.id,
+          message: saved.message,
+          sender: saved.senderName,
+          senderId: saved.senderId,
+          bookingId: saved.bookingId,
+          timestamp: saved.createdAt.toISOString(),
+          isRead: false,
+        };
+
+        io.to(`user:${targetUserId}`).emit("trip:new_message", payload);
+        // Echo to sender (replaces the optimistic message with the real id)
+        socket.emit("trip:message_sent", payload);
+
+        // Offline recipient: in-app notification + push (createNotification sends the push)
+        if (!onlineUsers.has(targetUserId)) {
+          await createNotification(
+            targetUserId,
+            `Message from ${me.name}`,
+            text.slice(0, 80),
+            "TRIP_MESSAGE",
+            access.booking.id,
+          );
+        }
+      } catch (err) {
+        console.error("trip:send_message error:", err);
+        socket.emit("trip:message_error", { error: "Failed to send message" });
+      }
+    });
+
+    socket.on("trip:mark_read", async (data: { bookingId?: unknown }) => {
+      try {
+        const access = await tripAccess(data?.bookingId, me);
+        if (!access?.isParticipant) return;
+        await prisma.tripMessages.updateMany({
+          where: { bookingId: access.booking.id, senderId: { not: me.id }, isRead: false },
           data: { isRead: true },
         });
-        // Notify sender their messages were read
-        io.to(`trip:${data.bookingId}`).emit("trip:messages_read", {
-          bookingId: data.bookingId,
+        io.to(`trip:${access.booking.id}`).emit("trip:messages_read", {
+          bookingId: access.booking.id,
         });
-      },
-    );
+      } catch (err) {
+        console.error("trip:mark_read error:", err);
+      }
+    });
 
     // ── WebRTC Signaling ─────────────────────────────────────────
     socket.on(
       "call:initiate",
-      (data: {
-        targetUserId: string;
-        callerId: string;
-        callerName: string;
-        callerAvatar?: string;
-        callType: "audio" | "video";
-        bookingId: string;
-      }) => {
-        // Forward call invitation to target user's room
-        io.to(`user:${data.targetUserId}`).emit("call:incoming", {
-          callerId: data.callerId,
-          callerName: data.callerName,
-          callerAvatar: data.callerAvatar,
-          callType: data.callType,
-          bookingId: data.bookingId,
+      async (data: { callerAvatar?: unknown; callType?: unknown; bookingId?: unknown }) => {
+        const access = await tripAccess(data?.bookingId, me);
+        if (!access?.isParticipant || !access.counterpartyId) return;
+        io.to(`user:${access.counterpartyId}`).emit("call:incoming", {
+          callerId: me.id,
+          callerName: me.name,
+          callerAvatar: typeof data.callerAvatar === "string" ? data.callerAvatar : undefined,
+          callType: data.callType === "video" ? "video" : "audio",
+          bookingId: access.booking.id,
           socketId: socket.id, // needed for direct P2P signaling
         });
-        console.log(
-          `📞 Call from ${data.callerId} → user:${data.targetUserId}`,
-        );
       },
     );
 
     socket.on(
       "call:answer",
-      (data: {
-        targetSocketId: string;
-        accepted: boolean;
-        bookingId: string;
-      }) => {
-        io.to(data.targetSocketId).emit("call:answered", {
-          accepted: data.accepted,
+      async (data: { targetSocketId?: unknown; accepted?: unknown; bookingId?: unknown }) => {
+        if (!(await canSignal(socket, data?.targetSocketId, data?.bookingId))) return;
+        io.to(data.targetSocketId as string).emit("call:answered", {
+          accepted: !!data.accepted,
           bookingId: data.bookingId,
           answerSocketId: socket.id,
         });
       },
     );
 
-    socket.on("call:offer", (data: { targetSocketId: string; offer: any }) => {
-      io.to(data.targetSocketId).emit("call:offer", {
-        offer: data.offer,
-        from: socket.id,
+    // Events below carry no bookingId; they're only relayed once a pair was
+    // established by call:answer / call:ringing (or carry bookingId themselves).
+    type SignalData = {
+      targetSocketId?: unknown;
+      bookingId?: unknown;
+      offer?: unknown;
+      answer?: unknown;
+      candidate?: unknown;
+    };
+    const relay = (event: string, outEvent: string, pick: (d: SignalData) => object) =>
+      socket.on(event, async (data: SignalData) => {
+        if (!(await canSignal(socket, data?.targetSocketId, data?.bookingId))) return;
+        io.to(data.targetSocketId as string).emit(outEvent, pick(data));
+      });
+
+    relay("call:offer", "call:offer", (d) => ({ offer: d.offer, from: socket.id }));
+    relay("call:webrtc_answer", "call:webrtc_answer", (d) => ({ answer: d.answer }));
+    relay("call:ice_candidate", "call:ice_candidate", (d) => ({ candidate: d.candidate }));
+    relay("call:end", "call:ended", (d) => ({ bookingId: d.bookingId }));
+    relay("call:reject", "call:rejected", (d) => ({ bookingId: d.bookingId }));
+    relay("call:ringing", "call:ringing", (d) => ({ bookingId: d.bookingId }));
+
+    socket.on("call:cancel", async (data: { bookingId?: unknown }) => {
+      const access = await tripAccess(data?.bookingId, me);
+      if (!access?.isParticipant || !access.counterpartyId) return;
+      io.to(`user:${access.counterpartyId}`).emit("call:cancelled", {
+        bookingId: access.booking.id,
       });
     });
 
-    socket.on(
-      "call:webrtc_answer",
-      (data: { targetSocketId: string; answer: any }) => {
-        io.to(data.targetSocketId).emit("call:webrtc_answer", {
-          answer: data.answer,
-        });
-      },
-    );
-
-    socket.on(
-      "call:ice_candidate",
-      (data: { targetSocketId: string; candidate: any }) => {
-        io.to(data.targetSocketId).emit("call:ice_candidate", {
-          candidate: data.candidate,
-        });
-      },
-    );
-
-    socket.on(
-      "call:end",
-      (data: { targetSocketId: string; bookingId: string }) => {
-        io.to(data.targetSocketId).emit("call:ended", {
-          bookingId: data.bookingId,
-        });
-      },
-    );
-
-    socket.on(
-      "call:reject",
-      (data: { targetSocketId: string; bookingId: string }) => {
-        io.to(data.targetSocketId).emit("call:rejected", {
-          bookingId: data.bookingId,
-        });
-      },
-    );
-
-    socket.on(
-      "call:ringing",
-      (data: { targetSocketId: string; bookingId: string }) => {
-        io.to(data.targetSocketId).emit("call:ringing", {
-          bookingId: data.bookingId,
-        });
-      },
-    );
-
-    socket.on(
-      "call:cancel",
-      (data: { targetUserId: string; bookingId: string }) => {
-        // Gracefully tell targeted user that the incoming call was cancelled
-        io.to(`user:${data.targetUserId}`).emit("call:cancelled", {
-          bookingId: data.bookingId,
-        });
-      },
-    );
-
-    socket.on("disconnect", (reason) => {
-      console.log(`🔌 Socket disconnected: ${socket.id} | Reason: ${reason}`);
-      const userId = socket.data.userId;
-      if (userId) {
-        onlineUsers.delete(userId);
-      }
+    socket.on("disconnect", () => {
+      for (const peer of signalPairs.get(socket.id) ?? []) signalPairs.get(peer)?.delete(socket.id);
+      signalPairs.delete(socket.id);
+      // Only mark offline when this user has no other connected sockets.
+      const stillConnected = [...io.sockets.sockets.values()].some(
+        (s) => s.id !== socket.id && s.data.user?.id === me.id,
+      );
+      if (!stillConnected) onlineUsers.delete(me.id);
     });
   });
 
@@ -323,20 +312,11 @@ export const getIO = (): SocketServer => {
   return io;
 };
 
-// Helper with logging - use this instead of raw getIO() for important emits
-export const emitTo = (room: string, event: string, data: any) => {
-  console.log(
-    `📤 EMIT → room: "${room}" | event: "${event}" | data:`,
-    JSON.stringify(data).slice(0, 200),
-  );
+export const emitTo = (room: string, event: string, data: unknown) => {
   io.to(room).emit(event, data);
 };
 
 export const emitToAdmin = (event: AdminDashboardEvent, data: object) => {
-  console.log(
-    `📤 ADMIN EMIT → event: "${event}" | data:`,
-    JSON.stringify(data).slice(0, 200),
-  );
   io.to("admin:dashboard").emit(event, data);
 };
 
