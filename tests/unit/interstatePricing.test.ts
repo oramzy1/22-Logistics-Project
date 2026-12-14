@@ -38,7 +38,8 @@ import {
   InterstateRateError,
   upsertInterstateRate,
 } from '../../Backend/src/lib/interstateRates';
-import { computeBookingPrice } from '../../Backend/src/lib/pricing';
+import { combineLocationPricing, computeBookingPrice } from '../../Backend/src/lib/pricing';
+import { computeLocationFees, OUT_OF_LGA_FEE } from '../../Backend/src/lib/locationFees';
 
 const seedPrices = (o: Record<string, number>) =>
   Object.entries(o).forEach(([key, v]) => h.prisma.appSettings.rows.set(key, { key, value: String(v) }));
@@ -113,5 +114,40 @@ describe('itemised booking price', () => {
       ['Airport Round Trip rate', 90000],
       ['Fueling (Included)', 15000],
     ]);
+  });
+});
+
+describe('multi-day intra-state vs inter-state', () => {
+  const rates = { Lagos: 85000 };
+
+  it('INTRA-STATE charges the multi-day daily rate', async () => {
+    seedPrices({ price_multiday: 80000 });
+    const price = await computeBookingPrice({ packageType: 'Multi-day', multiDayCount: 3 });
+    const loc = computeLocationFees({ pickupLGA: 'Port Harcourt', dropoffLGA: 'Obio/Akpor' }, rates, 3);
+    const r = combineLocationPricing(price, loc, 'Multi-day');
+    expect(r.total).toBe(240000);
+    expect(r.items.map((i) => i.key)).toEqual(['base']);
+  });
+
+  it('INTER-STATE charges only the state daily rate, not the Rivers multi-day rate', async () => {
+    seedPrices({ price_multiday: 80000 });
+    h.prisma.addOn.findMany.mockResolvedValueOnce([{ key: 'wifi', label: 'Wi-Fi', price: 1500 }]);
+    const price = await computeBookingPrice({ packageType: 'Multi-day', multiDayCount: 3, addOnKeys: ['wifi'] });
+    const loc = computeLocationFees({ pickupLGA: 'Eleme', interstateState: 'Lagos' }, rates, 3);
+    const r = combineLocationPricing(price, loc, 'Multi-day');
+    expect(r.total).toBe(85000 * 3 + 1500 + OUT_OF_LGA_FEE);
+    expect(r.items.map((i) => [i.label, i.amount])).toEqual([
+      ['Multi-day rate: Lagos', 255000],
+      ['Wi-Fi', 1500],
+      ['Pick-up outside PH (Eleme)', OUT_OF_LGA_FEE],
+    ]);
+    expect(r.items.reduce((s, i) => s + i.amount, 0)).toBe(r.total);
+  });
+
+  it('a state priced at 0 still replaces the multi-day rate', async () => {
+    seedPrices({ price_multiday: 80000 });
+    const price = await computeBookingPrice({ packageType: 'Multi-day', multiDayCount: 2 });
+    const loc = computeLocationFees({ interstateState: 'Promo' }, { Promo: 0 }, 2);
+    expect(combineLocationPricing(price, loc, 'Multi-day').total).toBe(0);
   });
 });

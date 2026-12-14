@@ -14,9 +14,11 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.PricingError = exports.isAirportService = exports.AIRPORT_SERVICES = void 0;
 exports.computeBookingPrice = computeBookingPrice;
+exports.combineLocationPricing = combineLocationPricing;
 exports.getUpgradeQuote = getUpgradeQuote;
 const prisma_1 = __importDefault(require("./prisma"));
 const tripLabels_1 = require("./tripLabels");
+const locationFees_1 = require("./locationFees");
 const getPrices_1 = require("./getPrices");
 exports.AIRPORT_SERVICES = ["AIRPORT_PICKUP", "AIRPORT_DROPOFF", "AIRPORT_ROUND_TRIP"];
 const isAirportService = (v) => exports.AIRPORT_SERVICES.includes(v);
@@ -87,6 +89,30 @@ function computeBookingPrice(i) {
             ].filter((v) => !!v),
         };
     });
+}
+/**
+ * Final itemised price = package price + location charges.
+ * Multi-day INTRA-STATE: multi-day daily rate × days.
+ * Multi-day INTER-STATE: destination state's daily rate × days, replacing the
+ * multi-day rate (never both). Other packages: an interstate fee is added on top.
+ */
+function combineLocationPricing(price, location, packageType) {
+    const replacesBase = packageType === "Multi-day" && !!location.interstateState;
+    const items = replacesBase ? price.items.filter((i) => i.key !== "base") : [...price.items];
+    if (location.interstateState) {
+        const days = `${location.interstateDays} day${location.interstateDays > 1 ? "s" : ""}`;
+        items.splice(replacesBase ? 0 : 1, 0, {
+            key: "interstate",
+            label: replacesBase ? `Multi-day rate: ${location.interstateState}` : `Interstate: ${location.interstateState}`,
+            amount: location.interstateFee,
+            detail: `₦${location.interstateRatePerDay.toLocaleString("en-NG")}/day × ${days}`,
+        });
+    }
+    if (location.pickupOutside)
+        items.push({ key: "lga:pickup", label: `Pick-up outside PH (${location.pickupOutside})`, amount: locationFees_1.OUT_OF_LGA_FEE });
+    if (location.dropoffOutside)
+        items.push({ key: "lga:dropoff", label: `Drop-off outside PH (${location.dropoffOutside})`, amount: locationFees_1.OUT_OF_LGA_FEE });
+    return { items, total: price.subtotal - (replacesBase ? price.base : 0) + location.total };
 }
 function getUpgradeQuote(booking, service) {
     return __awaiter(this, void 0, void 0, function* () {

@@ -328,19 +328,35 @@ const validatePickupSelection = (
         amount: p[`price_airport_${AIRPORT_SLUG[airportService]}`] ?? 0,
       });
     } else if (pkg === "multi") {
-      const perDay = prices.price_multiday ?? 0;
-      lines.push({
-        key: "base",
-        label: "Multi-day rate",
-        amount: perDay * multiDayCount,
-        detail: `${naira(perDay)}/day × ${multiDayCount} day${multiDayCount > 1 ? "s" : ""}`,
-      });
+      // INTRA-STATE: the multi-day daily rate. INTER-STATE: the destination
+      // state's daily rate instead (never both).
+      const days = `${multiDayCount} day${multiDayCount > 1 ? "s" : ""}`;
+      if (isInterState) {
+        lines.push(
+          interstateLocation
+            ? {
+                key: "interstate",
+                label: `Multi-day rate: ${interstateLocation.label}`,
+                amount: interstateRatePerDay * multiDayCount,
+                detail: `${naira(interstateRatePerDay)}/day × ${days}`,
+              }
+            : { key: "base", label: "Multi-day rate (inter-state)", amount: 0, detail: "Select a destination state" },
+        );
+      } else {
+        const perDay = prices.price_multiday ?? 0;
+        lines.push({
+          key: "base",
+          label: "Multi-day rate",
+          amount: perDay * multiDayCount,
+          detail: `${naira(perDay)}/day × ${days}`,
+        });
+      }
     } else {
       const base = pkg === "3h" ? prices.price_3_hours : pkg === "6h" ? prices.price_6_hours : prices.price_10_hours;
       lines.push({ key: "base", label: `${PACKAGE_TYPE[pkg]} rate`, amount: base ?? 0 });
     }
 
-    if (interstateLocation) {
+    if (interstateLocation && pkg !== "multi") {
       lines.push({
         key: "interstate",
         label: `Interstate: ${interstateLocation.label}`,
@@ -374,7 +390,7 @@ const validatePickupSelection = (
     return lines;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    extras, extrasEnabled, pkg, interstateLocation, interstateRatePerDay, interstateDays,
+    extras, extrasEnabled, pkg, isInterState, interstateLocation, interstateRatePerDay, interstateDays,
     pickupLGA, dropoffLGA, prices, airportService, visibleAddOns, selectedAddOnKeys,
     customExtraUnit, multiDayCount,
   ]);
@@ -809,8 +825,8 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
                 variant="info"
                 text={
                   interstateLocation
-                    ? `Interstate travel to ${interstateLocation.label} is charged ${naira(interstateRatePerDay)} per day, on top of the ${naira(prices.price_multiday ?? 0)}/day multi-day rate: ${naira(interstateRatePerDay)} × ${interstateDays} day${interstateDays > 1 ? "s" : ""} = ${naira(interstateRatePerDay * interstateDays)}.`
-                    : "Interstate destinations are charged per day, on top of the multi-day rate. The price for each state is shown in the list."
+                    ? `Inter-state trips to ${interstateLocation.label} are charged ${naira(interstateRatePerDay)} per day: ${naira(interstateRatePerDay)} × ${interstateDays} day${interstateDays > 1 ? "s" : ""} = ${naira(interstateRatePerDay * interstateDays)}.`
+                    : "Inter-state trips are charged per day at the destination state's rate, shown next to each state in the list."
                 }
               />
             </>

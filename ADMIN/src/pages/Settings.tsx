@@ -105,8 +105,9 @@ const InterstateRatesManager = () => {
   return (
     <>
       <p className="text-xs text-muted-foreground">
-        Charged <span className="font-medium">per day</span> on top of the Multi-day rate when the customer picks an
-        Inter-State trip (e.g. ₦85,000/day × 3 days = ₦255,000). Customers see the per-day price and the full
+        Daily rate for <span className="font-medium">Inter-State</span> multi-day trips, used{" "}
+        <span className="font-medium">instead of</span> the Multi-day Base Rate (which applies to Intra-State trips
+        within Rivers). E.g. Lagos ₦85,000/day × 3 days = ₦255,000. Customers see the per-day price and the full
         calculation before paying. Changes apply to new schedules immediately.
       </p>
       <input className={inputCls} placeholder={`Search ${rates.length} states…`} value={filter} onChange={(e) => setFilter(e.target.value)} />
@@ -169,7 +170,7 @@ const PRICE_FIELDS = [
   { key: 'price_6_hours',     label: '6 Hours Rate' },
   { key: 'price_10_hours',    label: '10 Hours Rate' },
   // { key: 'price_airport',     label: 'Airport Schedule' },
-  { key: 'price_multiday',    label: 'Multi-day Base Rate (per day)' },
+  { key: 'price_multiday',    label: 'Multi-day Rate, Intra-State (per day)' },
   { key: 'ext_price_1_hour',  label: 'Extension - 1 Hour' },
   { key: 'ext_price_2_hours', label: 'Extension - 2 Hours' },
   { key: 'ext_price_3_hours', label: 'Extension - 3 Hours' },

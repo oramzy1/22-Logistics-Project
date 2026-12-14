@@ -16,7 +16,7 @@ import { getIO, emitToAdmin } from "../lib/socket";
 import { getFuelPrices, getPackagePrices } from "../lib/getPrices";
 import { sendAdminNewBookingEmail } from "../lib/email.service";
 import { checkAndGrantMilestonePromo } from "../lib/promoMilestones";
-import { computeBookingPrice, PriceItem, PricingError } from "../lib/pricing";
+import { combineLocationPricing, computeBookingPrice, PricingError } from "../lib/pricing";
 import { calculatePromoDiscount, PromoError } from "../lib/promo";
 import { recordPromoUsage } from "./admin.controller";
 import { serviceSummary } from "../lib/tripLabels";
@@ -24,7 +24,6 @@ import { generateTrackingId, isUniqueViolation } from "../lib/ids";
 import {
   computeLocationFees,
   LocationFeeError,
-  OUT_OF_LGA_FEE,
   parseLegacyLocationNotes,
 } from "../lib/locationFees";
 import { getInterstateRateMap } from "../lib/interstateRates";
@@ -187,22 +186,8 @@ if (rideHours) {
       if (e instanceof LocationFeeError) return res.status(400).json({ message: e.message });
       throw e;
     }
-    const preDiscountTotal = price.subtotal + location.total;
-
-    // Everything the customer pays for, itemised (shown before payment).
-    const items: PriceItem[] = [...price.items];
-    if (location.interstateFee > 0) {
-      items.splice(1, 0, {
-        key: "interstate",
-        label: `Interstate: ${location.interstateState}`,
-        amount: location.interstateFee,
-        detail: `₦${location.interstateRatePerDay.toLocaleString("en-NG")}/day × ${location.interstateDays} day${location.interstateDays > 1 ? "s" : ""}`,
-      });
-    }
-    if (location.pickupOutside)
-      items.push({ key: "lga:pickup", label: `Pick-up outside PH (${location.pickupOutside})`, amount: OUT_OF_LGA_FEE });
-    if (location.dropoffOutside)
-      items.push({ key: "lga:dropoff", label: `Drop-off outside PH (${location.dropoffOutside})`, amount: OUT_OF_LGA_FEE });
+    // Multi-day INTER-STATE uses the state's daily rate instead of the base rate.
+    const { items, total: preDiscountTotal } = combineLocationPricing(price, location, packageType);
 
     let discountAmount = 0;
     let appliedPromo: string | null = null;

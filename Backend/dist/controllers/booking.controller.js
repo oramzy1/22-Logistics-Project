@@ -166,21 +166,8 @@ const createBooking = (req, res) => __awaiter(void 0, void 0, void 0, function* 
                 return res.status(400).json({ message: e.message });
             throw e;
         }
-        const preDiscountTotal = price.subtotal + location.total;
-        // Everything the customer pays for, itemised (shown before payment).
-        const items = [...price.items];
-        if (location.interstateFee > 0) {
-            items.splice(1, 0, {
-                key: "interstate",
-                label: `Interstate: ${location.interstateState}`,
-                amount: location.interstateFee,
-                detail: `₦${location.interstateRatePerDay.toLocaleString("en-NG")}/day × ${location.interstateDays} day${location.interstateDays > 1 ? "s" : ""}`,
-            });
-        }
-        if (location.pickupOutside)
-            items.push({ key: "lga:pickup", label: `Pick-up outside PH (${location.pickupOutside})`, amount: locationFees_1.OUT_OF_LGA_FEE });
-        if (location.dropoffOutside)
-            items.push({ key: "lga:dropoff", label: `Drop-off outside PH (${location.dropoffOutside})`, amount: locationFees_1.OUT_OF_LGA_FEE });
+        // Multi-day INTER-STATE uses the state's daily rate instead of the base rate.
+        const { items, total: preDiscountTotal } = (0, pricing_1.combineLocationPricing)(price, location, packageType);
         let discountAmount = 0;
         let appliedPromo = null;
         if (promoCode) {

@@ -1,5 +1,6 @@
 import prisma from "./prisma";
 import { airportServiceLabel } from "./tripLabels";
+import { computeLocationFees, OUT_OF_LGA_FEE } from "./locationFees";
 import { getAirportPrices, getCustomExtraPrice, getFuelPrices, getPackagePrices, getUpgradePrice, getAirportFuelPrices } from "./getPrices";
 
 export const AIRPORT_SERVICES = ["AIRPORT_PICKUP", "AIRPORT_DROPOFF", "AIRPORT_ROUND_TRIP"] as const;
@@ -81,6 +82,37 @@ export async function computeBookingPrice(i: {
       custom || null,
     ].filter((v): v is string => !!v),
   };
+}
+
+/**
+ * Final itemised price = package price + location charges.
+ * Multi-day INTRA-STATE: multi-day daily rate × days.
+ * Multi-day INTER-STATE: destination state's daily rate × days, replacing the
+ * multi-day rate (never both). Other packages: an interstate fee is added on top.
+ */
+export function combineLocationPricing(
+  price: Pick<Awaited<ReturnType<typeof computeBookingPrice>>, "items" | "subtotal" | "base">,
+  location: ReturnType<typeof computeLocationFees>,
+  packageType: string,
+) {
+  const replacesBase = packageType === "Multi-day" && !!location.interstateState;
+  const items: PriceItem[] = replacesBase ? price.items.filter((i) => i.key !== "base") : [...price.items];
+
+  if (location.interstateState) {
+    const days = `${location.interstateDays} day${location.interstateDays > 1 ? "s" : ""}`;
+    items.splice(replacesBase ? 0 : 1, 0, {
+      key: "interstate",
+      label: replacesBase ? `Multi-day rate: ${location.interstateState}` : `Interstate: ${location.interstateState}`,
+      amount: location.interstateFee,
+      detail: `₦${location.interstateRatePerDay.toLocaleString("en-NG")}/day × ${days}`,
+    });
+  }
+  if (location.pickupOutside)
+    items.push({ key: "lga:pickup", label: `Pick-up outside PH (${location.pickupOutside})`, amount: OUT_OF_LGA_FEE });
+  if (location.dropoffOutside)
+    items.push({ key: "lga:dropoff", label: `Drop-off outside PH (${location.dropoffOutside})`, amount: OUT_OF_LGA_FEE });
+
+  return { items, total: price.subtotal - (replacesBase ? price.base : 0) + location.total };
 }
 
 export async function getUpgradeQuote(
