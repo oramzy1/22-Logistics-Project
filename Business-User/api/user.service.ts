@@ -3,7 +3,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import apiClient from "./api";
 
 const API_URL =
-  process.env.API_URL || "https://two2-logistics-project.onrender.com/api";
+  process.env.API_URL || "https://two2-logistics.onrender.com/api";
 
 export const UserService = {
   getMe: async () => {
@@ -33,9 +33,9 @@ export const UserService = {
   },
 
   switchToBusiness: async () => {
-  const response = await apiClient.patch("/users/switch-to-business");
-  return response.data;
-},
+    const response = await apiClient.patch("/users/switch-to-business");
+    return response.data;
+  },
 
   switchToIndividual: async () => {
     const response = await apiClient.patch("/users/switch-to-individual");

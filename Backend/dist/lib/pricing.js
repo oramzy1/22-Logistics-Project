@@ -28,7 +28,7 @@ class PricingError extends Error {
 exports.PricingError = PricingError;
 function computeBookingPrice(i) {
     return __awaiter(this, void 0, void 0, function* () {
-        var _a, _b, _c, _d, _e, _f, _g;
+        var _a, _b, _c, _d, _e, _f;
         const isAirport = i.packageType === "Airport Schedule";
         const isMulti = i.packageType === "Multi-day";
         let base = 0;
@@ -58,12 +58,11 @@ function computeBookingPrice(i) {
             throw new PricingError("One or more selected add-ons are no longer available");
         const addOnsTotal = catalog.reduce((s, a) => s + a.price, 0);
         const includeFuel = !isMulti && (isAirport || !!i.fueling);
-        const fuel = !includeFuel
-            ? 0
-            : isAirport
-                ? ((_d = (yield (0, getPrices_1.getAirportFuelPrices)())[i.airportService]) !== null && _d !== void 0 ? _d : 0)
-                : ((_e = (yield (0, getPrices_1.getFuelPrices)())[i.packageType]) !== null && _e !== void 0 ? _e : 0);
-        const custom = (_g = (_f = i.customExtra) === null || _f === void 0 ? void 0 : _f.trim().slice(0, 15)) !== null && _g !== void 0 ? _g : "";
+        const fuelQuote = includeFuel
+            ? (yield (0, getPrices_1.getFuelQuotes)())[isAirport ? i.airportService : i.packageType]
+            : undefined;
+        const fuel = (_d = fuelQuote === null || fuelQuote === void 0 ? void 0 : fuelQuote.amount) !== null && _d !== void 0 ? _d : 0;
+        const custom = (_f = (_e = i.customExtra) === null || _e === void 0 ? void 0 : _e.trim().slice(0, 15)) !== null && _f !== void 0 ? _f : "";
         const customPrice = custom ? yield (0, getPrices_1.getCustomExtraPrice)() : 0;
         const fuelLabel = isAirport ? "Fueling (Included)" : "Fueling (Pre-paid)";
         const baseLabel = isAirport
@@ -75,7 +74,11 @@ function computeBookingPrice(i) {
         const items = [
             Object.assign({ key: "base", label: baseLabel, amount: base }, (isMulti ? { detail: `₦${basePerDay.toLocaleString("en-NG")}/day × ${days} day${days > 1 ? "s" : ""}` } : {})),
             ...catalog.map((a) => ({ key: `addon:${a.key}`, label: a.label, amount: a.price })),
-            ...(includeFuel ? [{ key: "fuel", label: fuelLabel, amount: fuel }] : []),
+            ...(includeFuel
+                ? [Object.assign({ key: "fuel", label: fuelLabel, amount: fuel }, ((fuelQuote === null || fuelQuote === void 0 ? void 0 : fuelQuote.litres)
+                        ? { detail: `Approx. ${fuelQuote.litres} L × ₦${fuelQuote.pricePerLitre.toLocaleString("en-NG")}/L` }
+                        : {}))]
+                : []),
             ...(custom ? [{ key: "custom", label: `Other: ${custom}`, amount: customPrice }] : []),
         ];
         return {

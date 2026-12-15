@@ -1,4 +1,3 @@
-
 // Driver/api/socket.service.ts
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { io, Socket } from "socket.io-client";
@@ -6,7 +5,7 @@ import { io, Socket } from "socket.io-client";
 const RAW_URL =
   process.env.EXPO_PUBLIC_API_URL ||
   process.env.API_URL ||
-  "https://two2-logistics-project.onrender.com";
+  "https://two2-logistics.onrender.com";
 
 const API_URL = RAW_URL.replace(/\/api$/, "");
 
@@ -19,8 +18,8 @@ class SocketService {
   connect(userId: string, driverProfileId: string) {
     this.userId = userId;
     if (driverProfileId) {
-    this.driverProfileId = driverProfileId;
-  }
+      this.driverProfileId = driverProfileId;
+    }
     // If already connected with same identity, skip
     if (this.socket?.connected) {
       // Re-emit join rooms in case server restarted (rooms wiped)
@@ -66,31 +65,38 @@ class SocketService {
   private _joinRooms() {
     if (this.userId) {
       this.socket?.emit("join", this.userId);
-      console.log(`📡 Joined user room: user:${this.userId}`); 
+      console.log(`📡 Joined user room: user:${this.userId}`);
     }
     if (this.driverProfileId) {
       this.socket?.emit("join_driver", this.driverProfileId);
       console.log(`📡 Joined driver room: driver:${this.driverProfileId}`);
     }
   }
-   onSupportMessage(callback: (data: { ticketId: string; message: any }) => void) {
-  return this._register("support:new_message", callback);
-}
+  onSupportMessage(
+    callback: (data: { ticketId: string; message: any }) => void,
+  ) {
+    return this._register("support:new_message", callback);
+  }
 
-joinTicket(ticketId: string) {
-  this.socket?.emit("support:join_ticket", ticketId);
-}
+  joinTicket(ticketId: string) {
+    this.socket?.emit("support:join_ticket", ticketId);
+  }
 
-leaveTicket(ticketId: string) {
-  this.socket?.emit("support:leave_ticket", ticketId);
-}
-onSupportTicketUpdated(callback: (data: {
-    id: string; ticketId: string; status: string; priority: string 
-}) => void) {
-  return this._register("support:ticket_updated", callback);
-}
+  leaveTicket(ticketId: string) {
+    this.socket?.emit("support:leave_ticket", ticketId);
+  }
+  onSupportTicketUpdated(
+    callback: (data: {
+      id: string;
+      ticketId: string;
+      status: string;
+      priority: string;
+    }) => void,
+  ) {
+    return this._register("support:ticket_updated", callback);
+  }
 
-private _reapplyRegistry() {
+  private _reapplyRegistry() {
     this.registry.forEach(({ event, callback }) => {
       this.socket?.on(event, callback as any);
     });
@@ -105,8 +111,6 @@ private _reapplyRegistry() {
       this.socket?.off(event, callback as any);
     };
   }
-
-
 
   disconnect() {
     this.socket?.removeAllListeners();
@@ -140,145 +144,157 @@ private _reapplyRegistry() {
 
   // Add to SocketService class:
 
-getSocketId(): string | null {
-  return this.socket?.id ?? null;
-}
+  getSocketId(): string | null {
+    return this.socket?.id ?? null;
+  }
 
-initiateCall(data: {
-  targetUserId: string;
-  callerId: string;
-  callerName: string;
-  callerAvatar?: string;
-  callType: 'audio' | 'video';
-  bookingId: string;
-}) {
-  this.socket?.emit('call:initiate', data);
-}
+  initiateCall(data: {
+    targetUserId: string;
+    callerId: string;
+    callerName: string;
+    callerAvatar?: string;
+    callType: "audio" | "video";
+    bookingId: string;
+  }) {
+    this.socket?.emit("call:initiate", data);
+  }
 
-answerCall(targetSocketId: string, accepted: boolean, bookingId: string) {
-  this.socket?.emit('call:answer', { targetSocketId, accepted, bookingId });
-}
+  answerCall(targetSocketId: string, accepted: boolean, bookingId: string) {
+    this.socket?.emit("call:answer", { targetSocketId, accepted, bookingId });
+  }
 
-sendOffer(targetSocketId: string, offer: any) {
-  this.socket?.emit('call:offer', { targetSocketId, offer });
-}
+  sendOffer(targetSocketId: string, offer: any) {
+    this.socket?.emit("call:offer", { targetSocketId, offer });
+  }
 
-sendAnswer(targetSocketId: string, answer: any) {
-  this.socket?.emit('call:webrtc_answer', { targetSocketId, answer });
-}
+  sendAnswer(targetSocketId: string, answer: any) {
+    this.socket?.emit("call:webrtc_answer", { targetSocketId, answer });
+  }
 
-sendIceCandidate(targetSocketId: string, candidate: any) {
-  this.socket?.emit('call:ice_candidate', { targetSocketId, candidate });
-}
+  sendIceCandidate(targetSocketId: string, candidate: any) {
+    this.socket?.emit("call:ice_candidate", { targetSocketId, candidate });
+  }
 
-endCall(targetSocketId: string, bookingId: string) {
-  this.socket?.emit('call:end', { targetSocketId, bookingId });
-}
+  endCall(targetSocketId: string, bookingId: string) {
+    this.socket?.emit("call:end", { targetSocketId, bookingId });
+  }
 
-rejectCall(targetSocketId: string, bookingId: string) {
-  this.socket?.emit('call:reject', { targetSocketId, bookingId });
-}
+  rejectCall(targetSocketId: string, bookingId: string) {
+    this.socket?.emit("call:reject", { targetSocketId, bookingId });
+  }
 
+  onIncomingCall(
+    callback: (data: {
+      callerId: string;
+      callerName: string;
+      callerAvatar?: string;
+      callType: "audio" | "video";
+      bookingId: string;
+      socketId: string;
+    }) => void,
+  ) {
+    return this._register("call:incoming", callback);
+  }
 
-onIncomingCall(callback: (data: {
-  callerId: string; callerName: string; callerAvatar?: string;
-  callType: 'audio' | 'video'; bookingId: string; socketId: string;
-}) => void) {
-  return this._register('call:incoming', callback);
-}
+  onCallAnswered(
+    callback: (data: {
+      accepted: boolean;
+      bookingId: string;
+      answerSocketId: string;
+    }) => void,
+  ) {
+    return this._register("call:answered", callback);
+  }
 
-onCallAnswered(callback: (data: { accepted: boolean; bookingId: string; answerSocketId: string }) => void) {
-  return this._register('call:answered', callback);
-}
+  onCallOffer(callback: (data: { offer: any; from: string }) => void) {
+    return this._register("call:offer", callback);
+  }
 
-onCallOffer(callback: (data: { offer: any; from: string }) => void) {
-  return this._register('call:offer', callback);
-}
+  onCallWebRTCAnswer(callback: (data: { answer: any }) => void) {
+    return this._register("call:webrtc_answer", callback);
+  }
 
-onCallWebRTCAnswer(callback: (data: { answer: any }) => void) {
-  return this._register('call:webrtc_answer', callback);
-}
+  onIceCandidate(callback: (data: { candidate: any }) => void) {
+    return this._register("call:ice_candidate", callback);
+  }
 
-onIceCandidate(callback: (data: { candidate: any }) => void) {
-  return this._register('call:ice_candidate', callback);
-}
+  onCallEnded(callback: (data: { bookingId: string }) => void) {
+    return this._register("call:ended", callback);
+  }
 
-onCallEnded(callback: (data: { bookingId: string }) => void) {
-  return this._register('call:ended', callback);
-}
+  cancelCall(targetUserId: string, bookingId: string) {
+    this.socket?.emit("call:cancel", { targetUserId, bookingId });
+  }
 
-cancelCall(targetUserId: string, bookingId: string) {
-  this.socket?.emit('call:cancel', { targetUserId, bookingId });
-}
+  onCallCancelled(callback: (data: { bookingId: string }) => void) {
+    return this._register("call:cancelled", callback);
+  }
 
-onCallCancelled(callback: (data: { bookingId: string }) => void) {
-  return this._register('call:cancelled', callback);
-}
+  onCallRejected(callback: (data: { bookingId: string }) => void) {
+    return this._register("call:rejected", callback);
+  }
+  emitRinging(targetSocketId: string, bookingId: string) {
+    this.socket?.emit("call:ringing", { targetSocketId, bookingId });
+  }
 
-onCallRejected(callback: (data: { bookingId: string }) => void) {
-  return this._register('call:rejected', callback);
-}
-emitRinging(targetSocketId: string, bookingId: string) {
-  this.socket?.emit('call:ringing', { targetSocketId, bookingId });
-}
+  onCallRinging(callback: (data: { bookingId: string }) => void) {
+    return this._register("call:ringing", callback);
+  }
 
-onCallRinging(callback: (data: { bookingId: string }) => void) {
-  return this._register('call:ringing', callback);
-}
+  joinTripChat(bookingId: string) {
+    this.socket?.emit("trip:join", bookingId);
+  }
 
-joinTripChat(bookingId: string) {
-  this.socket?.emit('trip:join', bookingId);
-}
+  leaveTripChat(bookingId: string) {
+    this.socket?.emit("trip:leave", bookingId);
+  }
 
-leaveTripChat(bookingId: string) {
-  this.socket?.emit('trip:leave', bookingId);
-}
+  sendTripMessage(data: {
+    targetUserId: string;
+    message: string;
+    sender: string;
+    senderId: string;
+    bookingId: string;
+  }) {
+    const payload = { ...data, timestamp: new Date().toISOString() };
+    this.socket?.emit("trip:send_message", payload);
+    return payload; // return so sender can add to local state immediately
+  }
 
-sendTripMessage(data: {
-  targetUserId: string;
-  message: string;
-  sender: string;
-  senderId: string;
-  bookingId: string;
-}) {
-  const payload = { ...data, timestamp: new Date().toISOString() };
-  this.socket?.emit('trip:send_message', payload);
-  return payload; // return so sender can add to local state immediately
-}
+  onTripMessage(
+    callback: (data: {
+      id: string;
+      targetUserId: string;
+      message: string;
+      sender: string;
+      senderId: string;
+      bookingId: string;
+      timestamp: string;
+      isRead: boolean;
+    }) => void,
+  ) {
+    return this._register("trip:new_message", callback);
+  }
 
-onTripMessage(callback: (data: {
-  id: string;
-  targetUserId: string;
-  message: string;
-  sender: string;
-  senderId: string;
-  bookingId: string;
-  timestamp: string;
-  isRead: boolean;
-}) => void) {
-  return this._register('trip:new_message', callback);
-}
+  onTripMessageSent(callback: (data: any) => void) {
+    return this._register("trip:message_sent", callback);
+  }
 
-onTripMessageSent(callback: (data: any) => void) {
-  return this._register('trip:message_sent', callback);
-}
+  onTripHistory(callback: (messages: any[]) => void) {
+    return this._register("trip:history", callback);
+  }
 
-onTripHistory(callback: (messages: any[]) => void) {
-  return this._register('trip:history', callback);
-}
+  markTripMessagesRead(bookingId: string, readerUserId: string) {
+    this.socket?.emit("trip:mark_read", { bookingId, readerUserId });
+  }
 
-markTripMessagesRead(bookingId: string, readerUserId: string) {
-  this.socket?.emit('trip:mark_read', { bookingId, readerUserId });
-}
+  onTripMessagesRead(callback: (data: { bookingId: string }) => void) {
+    return this._register("trip:messages_read", callback);
+  }
 
-onTripMessagesRead(callback: (data: { bookingId: string }) => void) {
-  return this._register('trip:messages_read', callback);
-}
-
-onTripMessageError(callback: (data: { error: string }) => void) {
-  return this._register('trip:message_error', callback);
-}
-
+  onTripMessageError(callback: (data: { error: string }) => void) {
+    return this._register("trip:message_error", callback);
+  }
 }
 
 export const socketService = new SocketService();

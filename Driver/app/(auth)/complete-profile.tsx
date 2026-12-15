@@ -56,7 +56,7 @@ export default function CompleteDriverProfileScreen() {
       } as any);
 
       const response = await fetch(
-        `https://two2-logistics-project.onrender.com/api/auth/complete-driver-profile`,
+        `https://two2-logistics.onrender.com/api/auth/complete-driver-profile`,
         {
           method: "POST",
           headers: { Authorization: `Bearer ${token}` },

@@ -8,11 +8,14 @@ const paystackClient = axios.create({
   },
 });
 
-const API_URL =
-  process.env.API_URL || "https://two2-logistics-project.onrender.com";
+const API_URL = process.env.API_URL || "https://two2-logistics.onrender.com";
 
 /** `data` of POST /transaction/initialize */
-export type PaystackInitData = { authorization_url: string; access_code: string; reference: string };
+export type PaystackInitData = {
+  authorization_url: string;
+  access_code: string;
+  reference: string;
+};
 /** `data` of GET /transaction/verify/:reference (fields we use) */
 export type PaystackVerifyData = {
   status: string; // "success" | "failed" | "abandoned" | ...
@@ -39,7 +42,9 @@ export const initializeTransaction = async (
   return response.data.data;
 };
 
-export const verifyTransaction = async (reference: string): Promise<PaystackVerifyData> => {
+export const verifyTransaction = async (
+  reference: string,
+): Promise<PaystackVerifyData> => {
   const response = await paystackClient.get(`/transaction/verify/${reference}`);
   return response.data.data;
 };

@@ -55,6 +55,7 @@ import { showToast } from "../utils/toast";
 import { TimeSlotPicker } from "@/src/ui/TimeSlotPicker";
 import { useInterstateRates } from "@/hooks/useInterstateRates";
 import { airportServiceLabel } from "@/src/utils/tripLabels";
+import { resolveFuelQuote } from "@/src/utils/fuel";
 
 export type PriceLine = { key: string; label: string; amount: number; detail?: string };
 const naira = (n: number) => `₦${Math.round(n).toLocaleString()}`;
@@ -221,18 +222,24 @@ const showFreeTextDropoff = !!interstateLocation || isInterState;
 
   const pkg = selectedPackage;
 
-const fuelPriceForPackage = () => {
-  switch (pkg) {
-    case "3h": return prices.price_fuel_3_hours ?? 0;
-    case "6h": return prices.price_fuel_6_hours ?? 0;
-    case "10h": return prices.price_fuel_10_hours ?? 0;
-    case "airport": {
-      const p = prices as Record<string, number>;
-      return p[`price_fuel_airport_${AIRPORT_SLUG[airportService]}`] ?? p.price_fuel_airport ?? 0;
-    }
-    default: return 0; // multi-day: no fueling add-on
-  }
-};
+const FUEL_SLUG: Record<string, string> = { "3h": "3_hours", "6h": "6_hours", "10h": "10_hours" };
+// Multi-day trips have no fuel option.
+const fuelQuote =
+  pkg === "airport"
+    ? resolveFuelQuote(prices as Record<string, number>, `airport_${AIRPORT_SLUG[airportService]}`)
+    : FUEL_SLUG[pkg]
+      ? resolveFuelQuote(prices as Record<string, number>, FUEL_SLUG[pkg])
+      : null;
+const fuelPriceForPackage = () => fuelQuote?.amount ?? 0;
+const fuelApplies = isAirportSchedule || (pkg !== "multi" && extrasEnabled && extras.fueling);
+const fuelTripName = isAirportSchedule
+  ? `an ${airportServiceLabel(airportService) || "airport"} schedule`
+  : `a ${PACKAGE_TYPE[pkg]?.toLowerCase().replace(" hours", "-hour")} schedule`;
+const fuelDisclaimer = !fuelQuote
+  ? ""
+  : fuelQuote.litres
+    ? `Fuel estimate: approx. ${fuelQuote.litres} litres for ${fuelTripName}, at the prevailing price of ${naira(fuelQuote.pricePerLitre!)}/litre = ${naira(fuelQuote.amount)}. The litres are fixed; the price per litre follows the current pump price.`
+    : `Fuel for ${fuelTripName}: ${naira(fuelQuote.amount)}.`;
 
 
 const formatHourLabel = (hour: number) => {
@@ -317,6 +324,10 @@ const validatePickupSelection = (
 
   // Everything the customer will pay for, itemised. The server recomputes the
   // same lines on submit and its figures are shown on the confirmation screen.
+  const fuelDetail = fuelQuote?.litres
+    ? `Approx. ${fuelQuote.litres} L × ${naira(fuelQuote.pricePerLitre!)}/L`
+    : undefined;
+
   const lineItems = useMemo<PriceLine[]>(() => {
     const p = prices as Record<string, number>;
     const lines: PriceLine[] = [];
@@ -372,9 +383,9 @@ const validatePickupSelection = (
     }
 
     if (pkg === "airport") {
-      lines.push({ key: "fuel", label: "Fueling (Included)", amount: fuelPriceForPackage() });
+      lines.push({ key: "fuel", label: "Fueling (Included)", amount: fuelPriceForPackage(), detail: fuelDetail });
     } else if (pkg !== "multi" && extrasEnabled && extras.fueling) {
-      lines.push({ key: "fuel", label: "Fueling (Pre-paid)", amount: fuelPriceForPackage() });
+      lines.push({ key: "fuel", label: "Fueling (Pre-paid)", amount: fuelPriceForPackage(), detail: fuelDetail });
     }
 
     if (extrasEnabled && extras.customExtra.trim()) {
@@ -974,10 +985,16 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
       disabled={!extrasEnabled}
     />
     {extrasEnabled && extras.fueling && (
-      <InfoBanner variant="warning" text="If you later upgrade this ride to an Airport Schedule, this fuel add-on won't carry over — you may need to fuel again." />
+      <InfoBanner
+        variant="warning"
+        text="Please note that fuel payments do not carry over when a ride is upgraded to an airport schedule. A separate fuel payment may be required."
+      />
     )}
   </>
 )}
+{fuelApplies && fuelDisclaimer ? (
+  <InfoBanner variant="info" text={fuelDisclaimer} />
+) : null}
 {isAirportSchedule && (
   <View style={styles.includedFuelRow}>
     <Text style={styles.includedFuelText}>Fueling</Text>

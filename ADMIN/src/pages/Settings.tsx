@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Settings as SettingsIcon, DollarSign, Building2, Bell, Shield, Loader2, Plane, PackagePlus, Trash2, Plus, MapPin } from "lucide-react";
+import { Settings as SettingsIcon, DollarSign, Building2, Bell, Shield, Loader2, Plane, PackagePlus, Trash2, Plus, MapPin, Fuel } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -175,9 +175,6 @@ const PRICE_FIELDS = [
   { key: 'ext_price_2_hours', label: 'Extension - 2 Hours' },
   { key: 'ext_price_3_hours', label: 'Extension - 3 Hours' },
   { key: 'price_airport_upgrade_discount', label: 'Airport Upgrade Discount (%)' },
-  { key: 'price_fuel_3_hours',  label: 'Fueling Add-on - 3 Hours' },
-  { key: 'price_fuel_6_hours',  label: 'Fueling Add-on - 6 Hours' },
-  { key: 'price_fuel_10_hours', label: 'Fueling Add-on - 10 Hours' },
   // { key: 'price_fuel_airport',  label: 'Fueling Add-on - Airport Schedule' },
   {key: 'price_custom_extra', label: "Custom Extra ('Other')" },
 ];
@@ -191,7 +188,20 @@ const UPGRADE_HOURS = [
   { slug: '3_hours', label: '3-Hour' }, { slug: '6_hours', label: '6-Hour' }, { slug: '10_hours', label: '10-Hour' },
 ];
 const AIRPORT_PRICE_FIELDS = AIRPORT_SERVICES.map((s) => ({ key: `price_airport_${s.slug}`, label: `${s.label} Rate` }));
-const AIRPORT_FUEL_FIELDS = AIRPORT_SERVICES.map((s) => ({ key: `price_fuel_airport_${s.slug}`, label: `${s.label} Fueling (included)` }));
+// Fuel = litres allocated to the trip type × prevailing price per litre.
+const FUEL_TRIPS = [
+  { slug: '3_hours', label: '3 Hours (add-on)' },
+  { slug: '6_hours', label: '6 Hours (add-on)' },
+  { slug: '10_hours', label: '10 Hours (add-on)' },
+  ...AIRPORT_SERVICES.map((s) => ({ slug: `airport_${s.slug}`, label: `${s.label} (included)` })),
+];
+// Older fixed amounts, used only for trip types without a litre allocation.
+const LEGACY_FUEL_FIELDS = [
+  { key: 'price_fuel_3_hours', label: 'Fixed fuel - 3 Hours' },
+  { key: 'price_fuel_6_hours', label: 'Fixed fuel - 6 Hours' },
+  { key: 'price_fuel_10_hours', label: 'Fixed fuel - 10 Hours' },
+  ...AIRPORT_SERVICES.map((s) => ({ key: `price_fuel_airport_${s.slug}`, label: `Fixed fuel - ${s.label}` })),
+];
 const UPGRADE_PRICE_FIELDS = AIRPORT_SERVICES.flatMap((s) =>
   UPGRADE_HOURS.map((h) => ({ key: `price_upgrade_${s.slug}_${h.slug}`, label: `Upgrade to ${s.label} (from ${h.label} ride)` })),
 );
@@ -300,7 +310,38 @@ const [sessionTimeout, setSessionTimeout] = useState("30");
 
         <Section icon={Plane} title="Airport Service Pricing">
           {AIRPORT_PRICE_FIELDS.map(renderPrice)}
-          {AIRPORT_FUEL_FIELDS.map(renderPrice)}
+        </Section>
+
+        <Section icon={Fuel} title="Fuel Allocation">
+          <p className="text-xs text-muted-foreground">
+            Customers are charged <span className="font-medium">litres × price per litre</span> and see both figures in a
+            disclaimer when scheduling. Update the pump price as it changes; the litre allocation per trip type stays fixed.
+          </p>
+          {renderPrice({ key: 'fuel_price_per_litre', label: 'Prevailing fuel price (per litre)' })}
+          {FUEL_TRIPS.map(({ slug, label }) => {
+            const key = `fuel_litres_${slug}`;
+            const litres = parseFloat(values[key] ?? '');
+            const ppl = parseFloat(values.fuel_price_per_litre ?? '');
+            const legacy = parseFloat(values[`price_fuel_${slug}`] ?? '');
+            const preview = litres > 0 && ppl > 0
+              ? `= ₦${Math.round(litres * ppl).toLocaleString()}`
+              : Number.isFinite(legacy) ? `Not set: fixed ₦${legacy.toLocaleString()} applies` : 'Not set';
+            return (
+              <Field key={key} label={`Litres - ${label}`}>
+                <div className="flex items-center gap-3">
+                  <div className="relative flex-1">
+                    <input className={`${inputCls} pr-8`} inputMode="decimal" value={values[key] ?? ''} onChange={(e) => set(key, e.target.value)} placeholder="0" />
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">L</span>
+                  </div>
+                  <span className="text-xs text-muted-foreground w-44 shrink-0">{preview}</span>
+                </div>
+              </Field>
+            );
+          })}
+          <details className="pt-2 border-t border-border">
+            <summary className="text-xs text-muted-foreground cursor-pointer">Fixed fuel amounts (fallback when litres are not set)</summary>
+            <div className="space-y-4 mt-3">{LEGACY_FUEL_FIELDS.map(renderPrice)}</div>
+          </details>
         </Section>
 
         <Section icon={Plane} title="Airport Upgrade Pricing">

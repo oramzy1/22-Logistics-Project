@@ -1,7 +1,7 @@
 import prisma from "./prisma";
 import { airportServiceLabel } from "./tripLabels";
 import { computeLocationFees, OUT_OF_LGA_FEE } from "./locationFees";
-import { getAirportPrices, getCustomExtraPrice, getFuelPrices, getPackagePrices, getUpgradePrice, getAirportFuelPrices } from "./getPrices";
+import { getAirportPrices, getCustomExtraPrice, getPackagePrices, getUpgradePrice, getAirportFuelPrices, getFuelQuotes } from "./getPrices";
 
 export const AIRPORT_SERVICES = ["AIRPORT_PICKUP", "AIRPORT_DROPOFF", "AIRPORT_ROUND_TRIP"] as const;
 export type AirportService = (typeof AIRPORT_SERVICES)[number];
@@ -43,11 +43,10 @@ export async function computeBookingPrice(i: {
   const addOnsTotal = catalog.reduce((s, a) => s + a.price, 0);
 
   const includeFuel = !isMulti && (isAirport || !!i.fueling);
-  const fuel = !includeFuel
-    ? 0
-    : isAirport
-      ? ((await getAirportFuelPrices())[i.airportService!] ?? 0)
-      : ((await getFuelPrices())[i.packageType] ?? 0);
+  const fuelQuote = includeFuel
+    ? (await getFuelQuotes())[isAirport ? i.airportService! : i.packageType]
+    : undefined;
+  const fuel = fuelQuote?.amount ?? 0;
 
   const custom = i.customExtra?.trim().slice(0, 15) ?? "";
   const customPrice = custom ? await getCustomExtraPrice() : 0;
@@ -68,7 +67,16 @@ export async function computeBookingPrice(i: {
       ...(isMulti ? { detail: `₦${basePerDay.toLocaleString("en-NG")}/day × ${days} day${days > 1 ? "s" : ""}` } : {}),
     },
     ...catalog.map((a) => ({ key: `addon:${a.key}`, label: a.label, amount: a.price })),
-    ...(includeFuel ? [{ key: "fuel", label: fuelLabel, amount: fuel }] : []),
+    ...(includeFuel
+      ? [{
+          key: "fuel",
+          label: fuelLabel,
+          amount: fuel,
+          ...(fuelQuote?.litres
+            ? { detail: `Approx. ${fuelQuote.litres} L × ₦${fuelQuote.pricePerLitre!.toLocaleString("en-NG")}/L` }
+            : {}),
+        }]
+      : []),
     ...(custom ? [{ key: "custom", label: `Other: ${custom}`, amount: customPrice }] : []),
   ];
 

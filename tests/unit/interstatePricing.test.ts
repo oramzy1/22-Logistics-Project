@@ -40,6 +40,8 @@ import {
 } from '../../Backend/src/lib/interstateRates';
 import { combineLocationPricing, computeBookingPrice } from '../../Backend/src/lib/pricing';
 import { computeLocationFees, OUT_OF_LGA_FEE } from '../../Backend/src/lib/locationFees';
+import { FUEL_TRIP_SLUGS, resolveFuelQuote } from '../../Backend/src/lib/getPrices';
+import { resolveFuelQuote as appResolveFuelQuote } from '../../Business-User/src/utils/fuel';
 
 const seedPrices = (o: Record<string, number>) =>
   Object.entries(o).forEach(([key, v]) => h.prisma.appSettings.rows.set(key, { key, value: String(v) }));
@@ -149,5 +151,40 @@ describe('multi-day intra-state vs inter-state', () => {
     const price = await computeBookingPrice({ packageType: 'Multi-day', multiDayCount: 2 });
     const loc = computeLocationFees({ interstateState: 'Promo' }, { Promo: 0 }, 2);
     expect(combineLocationPricing(price, loc, 'Multi-day').total).toBe(0);
+  });
+});
+
+describe('fuel = litres × prevailing price per litre', () => {
+  it('charges the litre allocation at the current pump price and shows it on the line item', async () => {
+    seedPrices({ price_6_hours: 34000, fuel_price_per_litre: 1050, fuel_litres_6_hours: 20, price_fuel_6_hours: 9999 });
+    const p = await computeBookingPrice({ packageType: '6 Hours', fueling: true });
+    expect(p.items.find((i) => i.key === 'fuel')).toEqual({
+      key: 'fuel', label: 'Fueling (Pre-paid)', amount: 21000, detail: expect.stringMatching(/20 L × ₦1,050\/L/),
+    });
+    expect(p.fuelAddOnAmount).toBe(21000);
+  });
+
+  it('only the value moves when the pump price changes', async () => {
+    seedPrices({ price_airport_roundtrip: 90000, fuel_price_per_litre: 1000, fuel_litres_airport_roundtrip: 30 });
+    expect((await computeBookingPrice({ packageType: 'Airport Schedule', airportService: 'AIRPORT_ROUND_TRIP' })).fuel).toBe(30000);
+    seedPrices({ fuel_price_per_litre: 1200 });
+    expect((await computeBookingPrice({ packageType: 'Airport Schedule', airportService: 'AIRPORT_ROUND_TRIP' })).fuel).toBe(36000);
+  });
+
+  it('falls back to the fixed amount until litres are set', () => {
+    expect(resolveFuelQuote({ fuel_price_per_litre: 1000, price_fuel_3_hours: 8000 }, '3_hours'))
+      .toEqual({ litres: null, pricePerLitre: null, amount: 8000 });
+    expect(resolveFuelQuote({ fuel_litres_3_hours: 10, price_fuel_3_hours: 8000 }, '3_hours').amount).toBe(8000); // no pump price
+    expect(resolveFuelQuote({ price_fuel_airport: 15000 }, 'airport_pickup').amount).toBe(15000);
+  });
+
+  it('the customer app computes the same fuel figures as the server', () => {
+    const cases = [
+      {}, { fuel_price_per_litre: 1050 }, { fuel_price_per_litre: 1050, fuel_litres_3_hours: 12.5, fuel_litres_airport_dropoff: 25 },
+      { price_fuel_6_hours: 7000, price_fuel_airport: 15000, price_fuel_airport_roundtrip: 20000 },
+    ];
+    for (const byKey of cases)
+      for (const slug of Object.values(FUEL_TRIP_SLUGS))
+        expect(appResolveFuelQuote(byKey, slug)).toEqual(resolveFuelQuote(byKey, slug));
   });
 });

@@ -1,6 +1,7 @@
-const BASE = import.meta.env.VITE_API_URL ?? 'https://two2-logistics-project.onrender.com/api';
+const BASE =
+  import.meta.env.VITE_API_URL ?? "https://two2-logistics.onrender.com/api";
 
-export const TOKEN_KEY = 'admin_token';
+export const TOKEN_KEY = "admin_token";
 
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY);
@@ -33,7 +34,11 @@ export function clearToken() {
 //   return data;
 // }
 
-async function request<T>(path: string, init: RequestInit = {}, params?: Record<string, string>): Promise<T> {
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  params?: Record<string, string>,
+): Promise<T> {
   const token = getToken();
   const url = params
     ? `${BASE}${path}?${new URLSearchParams(params).toString()}`
@@ -41,25 +46,28 @@ async function request<T>(path: string, init: RequestInit = {}, params?: Record<
   const res = await fetch(url, {
     ...init,
     headers: {
-      'Content-Type': 'application/json',
+      "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...init.headers,
     },
   });
   if (res.status === 401) {
     clearToken();
-    window.location.href = '/login';
+    window.location.href = "/login";
   }
   const data = await res.json();
-  if (!res.ok) throw new Error(data.message ?? 'Request failed');
+  if (!res.ok) throw new Error(data.message ?? "Request failed");
   return data;
 }
 
-
 export const api = {
-  get:    <T>(path: string, params?: Record<string, string>) => request<T>(path, {}, params),
-  post:   <T>(path: string, body: unknown)  => request<T>(path, { method: 'POST',  body: JSON.stringify(body) }),
-  patch:  <T>(path: string, body: unknown)  => request<T>(path, { method: 'PATCH', body: JSON.stringify(body) }),
-  put:    <T>(path: string, body: unknown)  => request<T>(path, { method: 'PUT',   body: JSON.stringify(body) }),
-  delete: <T>(path: string)             => request<T>(path, { method: 'DELETE' }),
+  get: <T>(path: string, params?: Record<string, string>) =>
+    request<T>(path, {}, params),
+  post: <T>(path: string, body: unknown) =>
+    request<T>(path, { method: "POST", body: JSON.stringify(body) }),
+  patch: <T>(path: string, body: unknown) =>
+    request<T>(path, { method: "PATCH", body: JSON.stringify(body) }),
+  put: <T>(path: string, body: unknown) =>
+    request<T>(path, { method: "PUT", body: JSON.stringify(body) }),
+  delete: <T>(path: string) => request<T>(path, { method: "DELETE" }),
 };

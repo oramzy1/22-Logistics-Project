@@ -1,20 +1,18 @@
 import { createServerFn } from "@tanstack/react-start";
 
-const BASE_URL = "https://two2-logistics-project.onrender.com";
+const BASE_URL = "https://two2-logistics.onrender.com";
 
 export const submitContact = createServerFn({ method: "POST" })
   .inputValidator((data: { name: string; email: string; subject: string; message: string }) => data)
   .handler(async ({ data }) => {
-const payload = {
-  name: data.name,
-  email: data.email,
-  subject: data.subject,
-  message: data.message,
-};
+    const payload = {
+      name: data.name,
+      email: data.email,
+      subject: data.subject,
+      message: data.message,
+    };
 
-    const attempts = [
-      `${BASE_URL}/api/public/contact`,
-    ];
+    const attempts = [`${BASE_URL}/api/public/contact`];
 
     let lastStatus = 0;
     let lastBody = "";

@@ -5,7 +5,7 @@ import { useRouter } from "expo-router";
 const router = useRouter();
 
 const API_URL =
-  process.env.API_URL || "https://two2-logistics-project.onrender.com/api";
+  process.env.API_URL || "https://two2-logistics.onrender.com/api";
 
 const apiClient = axios.create({
   baseURL: API_URL,

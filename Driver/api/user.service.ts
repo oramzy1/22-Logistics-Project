@@ -3,7 +3,7 @@ import apiClient from "./api";
 import { Platform } from "react-native";
 
 const API_URL =
-  process.env.API_URL || "https://two2-logistics-project.onrender.com/api";
+  process.env.API_URL || "https://two2-logistics.onrender.com/api";
 
 export const UserService = {
   getMe: async () => {

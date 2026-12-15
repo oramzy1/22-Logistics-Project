@@ -3,8 +3,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { io, Socket } from "socket.io-client";
 
 const RAW_URL =
-  process.env.EXPO_PUBLIC_API_URL ||
-  "https://two2-logistics-project.onrender.com";
+  process.env.EXPO_PUBLIC_API_URL || "https://two2-logistics.onrender.com";
 
 const API_URL = RAW_URL.replace(/\/api$/, "");
 
@@ -247,7 +246,7 @@ class SocketService {
     return this._register("trip:history", callback);
   }
 
-   onPricesUpdated(callback: () => void) {
+  onPricesUpdated(callback: () => void) {
     return this._register("prices:updated", callback);
   }
 
