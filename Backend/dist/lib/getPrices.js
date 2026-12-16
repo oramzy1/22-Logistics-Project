@@ -12,10 +12,11 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getCustomExtraPrice = exports.getUpgradePrice = exports.getAirportFuelPrices = exports.getFuelPrices = exports.getFuelQuotes = exports.FUEL_TRIP_SLUGS = exports.FUEL_PRICE_PER_LITRE_KEY = exports.getAirportPrices = exports.AIRPORT_SLUG = void 0;
+exports.getCustomExtraPrice = exports.getUpgradePrice = exports.getAirportFuelPrices = exports.getFuelPrices = exports.getFuelQuotes = exports.getFuelSettings = exports.FUEL_STATE_PREFIX = exports.FUEL_LGA_PREFIX = exports.FUEL_TRIP_SLUGS = exports.FUEL_PRICE_PER_LITRE_KEY = exports.getAirportPrices = exports.AIRPORT_SLUG = void 0;
 exports.getPackagePrices = getPackagePrices;
 exports.getExtensionPrices = getExtensionPrices;
 exports.resolveFuelQuote = resolveFuelQuote;
+exports.resolveMultiDayFuel = resolveMultiDayFuel;
 const prisma_1 = __importDefault(require("./prisma"));
 function getPackagePrices() {
     return __awaiter(this, void 0, void 0, function* () {
@@ -89,8 +90,35 @@ function resolveFuelQuote(byKey, slug) {
         : byKey[`price_fuel_${slug}`];
     return { litres: null, pricePerLitre: null, amount: Number.isFinite(legacy) ? legacy : 0 };
 }
-/** Fuel quote for every trip type, keyed by package type / airport service. */
-const getFuelQuotes = () => __awaiter(void 0, void 0, void 0, function* () {
+// ── Multi-day fuel ──
+// Intra-state: admin sets approx. litres from Port Harcourt to each Rivers LGA
+// ("fuel_litres_lga:<LGA>"). The car leaves base, reaches the pick-up and
+// drop-off and returns, so the drive is ≈ there and back to the farther of
+// the two LGAs: litres = 2 × max(pick-up, drop-off).
+// Inter-state: admin sets approx. litres for the journey to each state
+// ("fuel_litres_state:<State>").
+exports.FUEL_LGA_PREFIX = "fuel_litres_lga:";
+exports.FUEL_STATE_PREFIX = "fuel_litres_state:";
+function resolveMultiDayFuel(byKey, i) {
+    var _a;
+    const ppl = byKey[exports.FUEL_PRICE_PER_LITRE_KEY];
+    let litres = 0;
+    if (i.interstateState) {
+        litres = (_a = byKey[`${exports.FUEL_STATE_PREFIX}${i.interstateState}`]) !== null && _a !== void 0 ? _a : 0;
+    }
+    else if (i.pickupLGA && i.dropoffLGA) {
+        const a = byKey[`${exports.FUEL_LGA_PREFIX}${i.pickupLGA}`];
+        const b = byKey[`${exports.FUEL_LGA_PREFIX}${i.dropoffLGA}`];
+        if (a > 0 || b > 0)
+            litres = 2 * Math.max(a > 0 ? a : 0, b > 0 ? b : 0);
+    }
+    if (!(litres > 0) || !(ppl > 0))
+        return { litres: null, pricePerLitre: null, amount: 0 };
+    litres = Math.round(litres * 10) / 10;
+    return { litres, pricePerLitre: ppl, amount: Math.round(litres * ppl) };
+}
+/** All numeric fuel settings, by key. */
+const getFuelSettings = () => __awaiter(void 0, void 0, void 0, function* () {
     const rows = yield prisma_1.default.appSettings.findMany({
         where: { OR: [{ key: { startsWith: "fuel_" } }, { key: { startsWith: "price_fuel_" } }] },
     });
@@ -100,6 +128,12 @@ const getFuelQuotes = () => __awaiter(void 0, void 0, void 0, function* () {
         if (Number.isFinite(n))
             byKey[r.key] = n;
     }
+    return byKey;
+});
+exports.getFuelSettings = getFuelSettings;
+/** Fuel quote for every trip type, keyed by package type / airport service. */
+const getFuelQuotes = () => __awaiter(void 0, void 0, void 0, function* () {
+    const byKey = yield (0, exports.getFuelSettings)();
     return Object.fromEntries(Object.entries(exports.FUEL_TRIP_SLUGS).map(([trip, slug]) => [trip, resolveFuelQuote(byKey, slug)]));
 });
 exports.getFuelQuotes = getFuelQuotes;

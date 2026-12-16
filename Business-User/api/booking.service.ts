@@ -25,6 +25,8 @@ export type BookingPayload = {
   airportService?: string;
   multiDayTripType?: string;
   multiDayCount?: number;
+  /** 1-day intra-state multi-day only; ONE_WAY makes fuel mandatory. */
+  tripDirection?: "ONE_WAY" | "ROUND_TRIP";
   expectedDropoffAt?: string;
   /** Location inputs the server prices interstate / out-of-LGA fees from. */
   pickupLGA?: string;

@@ -195,6 +195,16 @@ const FUEL_TRIPS = [
   { slug: '10_hours', label: '10 Hours (add-on)' },
   ...AIRPORT_SERVICES.map((s) => ({ slug: `airport_${s.slug}`, label: `${s.label} (included)` })),
 ];
+// Same list and order as the customer app / server (Backend/src/lib/locationFees.ts).
+const RIVERS_LGAS = [
+  'Port Harcourt', 'Obio/Akpor',
+  'Abua/Odual', 'Ahoada East', 'Ahoada West', 'Akuku-Toru',
+  'Andoni', 'Asari-Toru', 'Bonny', 'Degema', 'Eleme', 'Emohua',
+  'Etche', 'Gokana', 'Ikwerre', 'Khana',
+  'Ogba/Egbema/Ndoni', 'Ogu/Bolo', 'Okrika', 'Omuma',
+  'Opobo/Nkoro', 'Oyigbo', 'Tai',
+];
+
 // Older fixed amounts, used only for trip types without a litre allocation.
 const LEGACY_FUEL_FIELDS = [
   { key: 'price_fuel_3_hours', label: 'Fixed fuel - 3 Hours' },
@@ -209,6 +219,7 @@ const UPGRADE_PRICE_FIELDS = AIRPORT_SERVICES.flatMap((s) =>
 
 const Settings = () => {
   const { data: settings, isLoading } = useSettings();
+  const { data: interstateStates = [] } = useInterstateRates();
   const update = useUpdateSettings();
   const [values, setValues] = useState<Record<string, string>>({});
 const [notifSettings, setNotifSettings] = useState(() => {
@@ -338,6 +349,47 @@ const [sessionTimeout, setSessionTimeout] = useState("30");
               </Field>
             );
           })}
+          <div className="pt-3 border-t border-border space-y-3">
+            <p className="text-sm font-medium">Multi-day, Intra-State: litres from Port Harcourt to each LGA</p>
+            <p className="text-xs text-muted-foreground">
+              Approx. litres to drive from base to that LGA. A trip is charged for the drive there and back to the farther of
+              its pick-up and drop-off LGAs (2 × litres). Required on 1-day one-way trips; optional otherwise.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-2">
+              {RIVERS_LGAS.map((lga) => {
+                const key = `fuel_litres_lga:${lga}`;
+                return (
+                  <div key={key} className="flex items-center justify-between gap-2">
+                    <label className="text-sm truncate" htmlFor={key}>{lga}</label>
+                    <div className="relative w-24 shrink-0">
+                      <input id={key} className={`${inputCls} pr-7`} inputMode="decimal" value={values[key] ?? ''} onChange={(e) => set(key, e.target.value)} placeholder="0" />
+                      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">L</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          <details className="pt-3 border-t border-border">
+            <summary className="text-sm font-medium cursor-pointer">Multi-day, Inter-State: litres per destination state (optional add-on)</summary>
+            <p className="text-xs text-muted-foreground mt-2">
+              Approx. litres for the journey to that state. Leave blank to hide the fueling option for that state.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-2 mt-3">
+              {interstateStates.map(({ state }) => {
+                const key = `fuel_litres_state:${state}`;
+                return (
+                  <div key={key} className="flex items-center justify-between gap-2">
+                    <label className="text-sm truncate" htmlFor={key}>{state}</label>
+                    <div className="relative w-24 shrink-0">
+                      <input id={key} className={`${inputCls} pr-7`} inputMode="decimal" value={values[key] ?? ''} onChange={(e) => set(key, e.target.value)} placeholder="0" />
+                      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">L</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </details>
           <details className="pt-2 border-t border-border">
             <summary className="text-xs text-muted-foreground cursor-pointer">Fixed fuel amounts (fallback when litres are not set)</summary>
             <div className="space-y-4 mt-3">{LEGACY_FUEL_FIELDS.map(renderPrice)}</div>

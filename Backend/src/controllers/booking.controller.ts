@@ -13,7 +13,7 @@ import { describeShortfall, isPaidInFull, toKobo } from "../lib/paymentAmount";
 import prisma from "../lib/prisma";
 import { AuthRequest } from "../middlewares/auth.middleware";
 import { getIO, emitToAdmin } from "../lib/socket";
-import { getFuelPrices, getPackagePrices } from "../lib/getPrices";
+import { getFuelPrices, getFuelSettings, getPackagePrices, resolveMultiDayFuel } from "../lib/getPrices";
 import { sendAdminNewBookingEmail } from "../lib/email.service";
 import { checkAndGrantMilestonePromo } from "../lib/promoMilestones";
 import { combineLocationPricing, computeBookingPrice, PricingError } from "../lib/pricing";
@@ -77,6 +77,7 @@ export const createBooking = async (req: AuthRequest, res: Response) => {
        addOnKeys, fueling, customExtra, airportService,
        multiDayTripType, expectedDropoffAt, promoCode,
        multiDayCount,
+      tripDirection,
       addOns: legacyAddOns,
     } = req.body;
 
@@ -187,7 +188,39 @@ if (rideHours) {
       throw e;
     }
     // Multi-day INTER-STATE uses the state's daily rate instead of the base rate.
-    const { items, total: preDiscountTotal } = combineLocationPricing(price, location, packageType);
+    const combined = combineLocationPricing(price, location, packageType);
+    const items = combined.items;
+    let preDiscountTotal = combined.total;
+    let fuelAddOnAmount = price.fuelAddOnAmount;
+    const addOnLabels = [...price.labels];
+
+    // Multi-day fuel. A 1-day intra-state ONE-WAY trip must include fuel (it
+    // covers the drive there and the car's return to base); otherwise fuel is
+    // an optional add-on. Older app builds send no tripDirection: optional.
+    const direction = tripDirection === "ONE_WAY" || tripDirection === "ROUND_TRIP" ? tripDirection : null;
+    if (packageType === "Multi-day") {
+      const mandatory = !location.interstateState && price.days === 1 && direction === "ONE_WAY";
+      if (mandatory || wantsFuel) {
+        const q = resolveMultiDayFuel(await getFuelSettings(), {
+          pickupLGA: location.pickupLGA, dropoffLGA: location.dropoffLGA, interstateState: location.interstateState,
+        });
+        if (q.litres) {
+          const label = mandatory ? "Fueling (Required: one-way)" : "Fueling (Pre-paid)";
+          items.push({
+            key: "fuel",
+            label,
+            amount: q.amount,
+            detail: `Approx. ${q.litres} L × ₦${q.pricePerLitre!.toLocaleString("en-NG")}/L`
+              + (location.interstateState ? ` · trip to ${location.interstateState}` : " · there and back"),
+          });
+          preDiscountTotal += q.amount;
+          fuelAddOnAmount = q.amount;
+          addOnLabels.push(label);
+        } else if (!mandatory) {
+          return res.status(400).json({ message: "Fueling isn't available for this destination yet. Please untick it." });
+        } // mandatory but not configured by admin yet: proceed without fuel
+      }
+    }
 
     let discountAmount = 0;
     let appliedPromo: string | null = null;
@@ -253,7 +286,11 @@ if (rideHours) {
         dropoffLng,
         scheduledAt: new Date(scheduledAt), // Frontend passes full ISO Date string here
         packageType,
-        duration: duration ? String(duration) : null,
+        // Multi-day trip direction is recorded in the duration text, so drivers
+        // and admins see e.g. "1 Day · One-way" without a schema change.
+        duration: duration
+          ? `${String(duration).replace(/ · (One-way|Round trip)$/, "")}${direction && packageType === "Multi-day" ? ` · ${direction === "ONE_WAY" ? "One-way" : "Round trip"}` : ""}`
+          : null,
         notes,
         totalAmount: finalAmount,
         paymentRef,
@@ -263,9 +300,9 @@ if (rideHours) {
         pickupDate,
         pickupTime,
         outsidePH: location.outsidePH,
-        addOns: price.labels,
+        addOns: addOnLabels,
         rideType,
-        fuelAddOnAmount: price.fuelAddOnAmount,
+        fuelAddOnAmount,
         airportService: packageType === "Airport Schedule" ? airportService : null,
         multiDayTripType: multiDayTripType ?? null,
         expectedDropoffAt: expectedDropoffAt ? new Date(expectedDropoffAt) : null,

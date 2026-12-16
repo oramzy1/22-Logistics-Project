@@ -61,6 +61,8 @@ function computeLocationFees(input, rates, days = 1) {
     const outOfLGAFee = (pickupOutside ? exports.OUT_OF_LGA_FEE : 0) + (dropoffOutside ? exports.OUT_OF_LGA_FEE : 0);
     return {
         interstateState,
+        pickupLGA,
+        dropoffLGA,
         interstateRatePerDay,
         interstateDays,
         interstateFee,

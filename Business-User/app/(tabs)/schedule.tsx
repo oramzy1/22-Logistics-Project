@@ -55,7 +55,7 @@ import { showToast } from "../utils/toast";
 import { TimeSlotPicker } from "@/src/ui/TimeSlotPicker";
 import { useInterstateRates } from "@/hooks/useInterstateRates";
 import { airportServiceLabel } from "@/src/utils/tripLabels";
-import { resolveFuelQuote } from "@/src/utils/fuel";
+import { resolveFuelQuote, resolveMultiDayFuel } from "@/src/utils/fuel";
 
 export type PriceLine = { key: string; label: string; amount: number; detail?: string };
 const naira = (n: number) => `₦${Math.round(n).toLocaleString()}`;
@@ -131,6 +131,8 @@ const [multiDayTripType, setMultiDayTripType] =
   useState<MultiDayTripType>("INTRA_STATE");
 
 const [multiDayCount, setMultiDayCount] = useState(1);
+// Asked only for 1-day intra-state multi-day trips; one-way makes fuel mandatory.
+const [tripDirection, setTripDirection] = useState<"ONE_WAY" | "ROUND_TRIP" | null>(null);
 
 const [fieldErrors, setFieldErrors] = useState<Record<string, boolean>>({});
 
@@ -190,6 +192,7 @@ const showFreeTextDropoff = !!interstateLocation || isInterState;
     setPickupTime(null);
    setSelectedAddOnKeys([]);
    setExtras({ fueling: false, customExtra: "" });
+   setTripDirection(null);
   }, [selectedPackage]);
 
   const { createBooking } = useBookings();
@@ -223,24 +226,46 @@ const showFreeTextDropoff = !!interstateLocation || isInterState;
   const pkg = selectedPackage;
 
 const FUEL_SLUG: Record<string, string> = { "3h": "3_hours", "6h": "6_hours", "10h": "10_hours" };
-// Multi-day trips have no fuel option.
+const priceMap = prices as Record<string, number>;
+
+// Multi-day: 1-day intra-state trips ask for the direction; one-way = fuel required.
+const askTripDirection = isMultiSchedule && !isInterState && multiDayCount === 1;
+const fuelMandatory = askTripDirection && tripDirection === "ONE_WAY";
+
 const fuelQuote =
   pkg === "airport"
-    ? resolveFuelQuote(prices as Record<string, number>, `airport_${AIRPORT_SLUG[airportService]}`)
-    : FUEL_SLUG[pkg]
-      ? resolveFuelQuote(prices as Record<string, number>, FUEL_SLUG[pkg])
-      : null;
+    ? resolveFuelQuote(priceMap, `airport_${AIRPORT_SLUG[airportService]}`)
+    : pkg === "multi"
+      ? resolveMultiDayFuel(priceMap, {
+          pickupLGA,
+          dropoffLGA: interstateLocation ? null : dropoffLGA,
+          interstateState: interstateLocation?.label,
+        })
+      : FUEL_SLUG[pkg]
+        ? resolveFuelQuote(priceMap, FUEL_SLUG[pkg])
+        : null;
 const fuelPriceForPackage = () => fuelQuote?.amount ?? 0;
-const fuelApplies = isAirportSchedule || (pkg !== "multi" && extrasEnabled && extras.fueling);
+// Multi-day fuel needs litres for the chosen places (admin-set); no litres = not offered.
+const multiFuelAvailable = pkg === "multi" && !!fuelQuote?.litres;
+const fuelSelected = pkg === "multi"
+  ? multiFuelAvailable && (fuelMandatory || (extrasEnabled && extras.fueling))
+  : isAirportSchedule || (extrasEnabled && extras.fueling);
+const fuelApplies = fuelSelected;
+const multiFuelPlace = interstateLocation
+  ? `the trip to ${interstateLocation.label}`
+  : [pickupLGA, dropoffLGA].filter(Boolean).length === 2
+    ? `the drive between ${pickupLGA} and ${dropoffLGA}, including the vehicle's return to base`
+    : "your trip";
 const fuelTripName = isAirportSchedule
   ? `an ${airportServiceLabel(airportService) || "airport"} schedule`
-  : `a ${PACKAGE_TYPE[pkg]?.toLowerCase().replace(" hours", "-hour")} schedule`;
+  : pkg === "multi"
+    ? multiFuelPlace
+    : `a ${PACKAGE_TYPE[pkg]?.toLowerCase().replace(" hours", "-hour")} schedule`;
 const fuelDisclaimer = !fuelQuote
   ? ""
   : fuelQuote.litres
-    ? `Fuel estimate: approx. ${fuelQuote.litres} litres for ${fuelTripName}, at the prevailing price of ${naira(fuelQuote.pricePerLitre!)}/litre = ${naira(fuelQuote.amount)}. The litres are fixed; the price per litre follows the current pump price.`
+    ? `${fuelMandatory ? "Fuel is required for one-way trips. " : ""}Fuel estimate: approx. ${fuelQuote.litres} litres for ${fuelTripName}, at the prevailing price of ${naira(fuelQuote.pricePerLitre!)}/litre = ${naira(fuelQuote.amount)}. The litres are fixed; the price per litre follows the current pump price.`
     : `Fuel for ${fuelTripName}: ${naira(fuelQuote.amount)}.`;
-
 
 const formatHourLabel = (hour: number) => {
   const period = hour < 12 ? "AM" : "PM";
@@ -325,7 +350,7 @@ const validatePickupSelection = (
   // Everything the customer will pay for, itemised. The server recomputes the
   // same lines on submit and its figures are shown on the confirmation screen.
   const fuelDetail = fuelQuote?.litres
-    ? `Approx. ${fuelQuote.litres} L × ${naira(fuelQuote.pricePerLitre!)}/L`
+    ? `Approx. ${fuelQuote.litres} L × ${naira(fuelQuote.pricePerLitre!)}/L${pkg === "multi" && !interstateLocation ? " · there and back" : ""}`
     : undefined;
 
   const lineItems = useMemo<PriceLine[]>(() => {
@@ -382,10 +407,13 @@ const validatePickupSelection = (
         .forEach((a) => lines.push({ key: `addon:${a.key}`, label: a.label, amount: a.price }));
     }
 
-    if (pkg === "airport") {
-      lines.push({ key: "fuel", label: "Fueling (Included)", amount: fuelPriceForPackage(), detail: fuelDetail });
-    } else if (pkg !== "multi" && extrasEnabled && extras.fueling) {
-      lines.push({ key: "fuel", label: "Fueling (Pre-paid)", amount: fuelPriceForPackage(), detail: fuelDetail });
+    if (fuelSelected) {
+      lines.push({
+        key: "fuel",
+        label: pkg === "airport" ? "Fueling (Included)" : fuelMandatory ? "Fueling (Required: one-way)" : "Fueling (Pre-paid)",
+        amount: fuelPriceForPackage(),
+        detail: fuelDetail,
+      });
     }
 
     if (extrasEnabled && extras.customExtra.trim()) {
@@ -401,6 +429,7 @@ const validatePickupSelection = (
     return lines;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    fuelSelected, fuelMandatory, fuelQuote?.amount, fuelDetail,
     extras, extrasEnabled, pkg, isInterState, interstateLocation, interstateRatePerDay, interstateDays,
     pickupLGA, dropoffLGA, prices, airportService, visibleAddOns, selectedAddOnKeys,
     customExtraUnit, multiDayCount,
@@ -432,10 +461,10 @@ const expectedDropoff = useMemo(
 
 const addOnsTotal = useMemo(() => {
   if (!extrasEnabled) return 0;
-  const fuel = pkg !== "multi" && extras.fueling ? fuelPriceForPackage() : 0;
+  const fuel = fuelSelected && !isAirportSchedule ? fuelPriceForPackage() : 0;
   const custom = extras.customExtra.trim().length > 0 ? customExtraUnit : 0;
   return selectedAddOnsTotal + fuel + custom;
-}, [extras, extrasEnabled, pkg, selectedAddOnsTotal, customExtraUnit]);
+}, [extras, extrasEnabled, fuelSelected, isAirportSchedule, fuelQuote?.amount, selectedAddOnsTotal, customExtraUnit]);
 
 const resolvedTimeSlot = useMemo(() => {
   if (pkg === "multi") return `${multiDayCount} Day${multiDayCount > 1 ? "s" : ""}`;
@@ -462,6 +491,7 @@ if (!dropoffStreet.trim()) errors.dropoffStreet = true;
 if (!interstateLocation && !dropoffLGA && !isAirportSchedule) errors.dropoffLGA = true;
 if (!pickupDate) errors.pickupDate = true;
 if (!pickupTime) errors.pickupTime = true;
+if (askTripDirection && !tripDirection) errors.tripDirection = true;
 
 setFieldErrors(errors);
 
@@ -489,6 +519,9 @@ setFieldErrors(errors);
     //   return Alert.alert("Missing Field", "Please select a time slot");
     // }
 
+    if (askTripDirection && !tripDirection) {
+      return Alert.alert("Missing field", "Please choose whether this is a one-way or round trip.");
+    }
     if (!pickupDate) {
       return Alert.alert("Missing field", "Please select a pick-up date.");
     }
@@ -551,13 +584,13 @@ if (expectedDropoff && pkg !== "multi" && !isWithinOperatingHours(expectedDropof
 
       const addOnsList = [
         ...addOnCatalog.filter((a) => selectedAddOnKeys.includes(a.key)).map((a) => a.label),
-         (isAirportSchedule || extras.fueling) && 
-  (isAirportSchedule ? "Fueling (Included)" : "Fueling (Pre-paid)"),
+        fuelSelected &&
+          (isAirportSchedule ? "Fueling (Included)" : fuelMandatory ? "Fueling (Required: one-way)" : "Fueling (Pre-paid)"),
         extrasEnabled && extras.customExtra.trim()
           ? extras.customExtra.trim()
           : null,
       ]
-        .filter((v): v is string => !!v && extrasEnabled)
+        .filter((v): v is string => !!v && (extrasEnabled || v.startsWith("Fueling")))
         .filter(Boolean) as string[];
 
       const payload = {
@@ -569,7 +602,7 @@ if (expectedDropoff && pkg !== "multi" && !isWithinOperatingHours(expectedDropof
         dropoffLng: 0,
         duration:
   selectedPackage === "multi"
-    ? `${multiDayCount} Day${multiDayCount > 1 ? "s" : ""}`
+    ? `${multiDayCount} Day${multiDayCount > 1 ? "s" : ""}${askTripDirection && tripDirection ? ` · ${tripDirection === "ONE_WAY" ? "One-way" : "Round trip"}` : ""}`
     : expectedDropoff
       ? `${formatTime(combinedPickup)} - ${formatTime(expectedDropoff)}`
       : undefined,
@@ -578,6 +611,7 @@ if (expectedDropoff && pkg !== "multi" && !isWithinOperatingHours(expectedDropof
         airportService: isAirportSchedule ? airportService : undefined,
 multiDayTripType: isMultiSchedule ? multiDayTripType : undefined,
 multiDayCount: isMultiSchedule ? multiDayCount : undefined,
+tripDirection: askTripDirection ? tripDirection ?? undefined : undefined,
 expectedDropoffAt: expectedDropoff?.toISOString(),
         // Structured locations: the server computes interstate / out-of-LGA fees from these.
         pickupLGA: pickupLGA || undefined,
@@ -591,7 +625,7 @@ expectedDropoffAt: expectedDropoff?.toISOString(),
             !PH_LGAS.includes(dropoffLGA)),
         addOns: addOnsList,
         addOnKeys: extrasEnabled ? selectedAddOnKeys : [],
-        fueling: extrasEnabled && extras.fueling,
+        fueling: fuelSelected && !fuelMandatory && !isAirportSchedule,
         customExtra: extrasEnabled ? extras.customExtra.trim() || undefined : undefined,
         scheduledAt: combinedPickup.toISOString(),
         pickupAt: combinedPickup.toISOString(),
@@ -624,14 +658,7 @@ expectedDropoffAt: expectedDropoff?.toISOString(),
             ? OUT_OF_LGA_FEE
             : 0);
 
-      const fuelAmountValue =
-  pkg === "multi"
-    ? 0
-    : isAirportSchedule
-      ? fuelPriceForPackage()
-      : extrasEnabled && extras.fueling
-        ? fuelPriceForPackage()
-        : 0;
+      const fuelAmountValue = fuelSelected ? fuelPriceForPackage() : 0;
 
 
       router.push({
@@ -815,6 +842,26 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
       onSelect={(value: string) => setMultiDayCount(parseInt(value, 10))}
       options={["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14"]}
     />
+
+    {askTripDirection && (
+      <>
+        <DropdownInput
+          label="Trip Direction"
+          placeholder="One-way or round trip?"
+          value={tripDirection}
+          onSelect={setTripDirection}
+          options={[
+            { label: "ONE-WAY (drop-off only)", value: "ONE_WAY" },
+            { label: "ROUND TRIP", value: "ROUND_TRIP" },
+          ]}
+        />
+        {fieldErrors.tripDirection && !tripDirection ? (
+          <Text style={{ color: "#dc2626", fontSize: 12, marginTop: -12, marginBottom: 12 }}>
+            Please choose one-way or round trip.
+          </Text>
+        ) : null}
+      </>
+    )}
   </>
 )}
           {isInterState && (
@@ -951,7 +998,18 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
   onLGASelect={(lga) => handleLGASelect("dropoff", lga)}
 />
           )}
-          {!isAirportSchedule && !(extrasEnabled && extras.fueling) && (
+          {fuelMandatory && (
+            <>
+              <View style={styles.includedFuelRow}>
+                <Text style={styles.includedFuelText}>Fueling (required for one-way)</Text>
+                <Text style={styles.includedFuelValue}>
+                  {multiFuelAvailable ? naira(fuelPriceForPackage()) : pickupLGA && dropoffLGA ? "Not priced yet" : "Select pick-up & drop-off"}
+                </Text>
+              </View>
+              {multiFuelAvailable && fuelDisclaimer ? <InfoBanner variant="info" text={fuelDisclaimer} /> : null}
+            </>
+          )}
+          {!fuelApplies && (
             <InfoBanner
               variant="warning"
               text="Note: you are responsible for fueling the vehicle during your trip."
@@ -992,7 +1050,16 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
     )}
   </>
 )}
-{fuelApplies && fuelDisclaimer ? (
+{pkg === "multi" && !fuelMandatory && (
+  <AppCheckboxRow
+    label="Fueling (Pre-paid)"
+    price={multiFuelAvailable ? `(${naira(fuelPriceForPackage())})` : interstateLocation || (pickupLGA && dropoffLGA) ? "(not available for this route)" : "(select your locations)"}
+    value={multiFuelAvailable && extras.fueling}
+    onValueChange={(v) => setExtras((s) => ({ ...s, fueling: v }))}
+    disabled={!extrasEnabled || !multiFuelAvailable}
+  />
+)}
+{fuelApplies && !fuelMandatory && fuelDisclaimer ? (
   <InfoBanner variant="info" text={fuelDisclaimer} />
 ) : null}
 {isAirportSchedule && (

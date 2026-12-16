@@ -40,8 +40,8 @@ import {
 } from '../../Backend/src/lib/interstateRates';
 import { combineLocationPricing, computeBookingPrice } from '../../Backend/src/lib/pricing';
 import { computeLocationFees, OUT_OF_LGA_FEE } from '../../Backend/src/lib/locationFees';
-import { FUEL_TRIP_SLUGS, resolveFuelQuote } from '../../Backend/src/lib/getPrices';
-import { resolveFuelQuote as appResolveFuelQuote } from '../../Business-User/src/utils/fuel';
+import { FUEL_TRIP_SLUGS, resolveFuelQuote, resolveMultiDayFuel } from '../../Backend/src/lib/getPrices';
+import { resolveFuelQuote as appResolveFuelQuote, resolveMultiDayFuel as appResolveMultiDayFuel } from '../../Business-User/src/utils/fuel';
 
 const seedPrices = (o: Record<string, number>) =>
   Object.entries(o).forEach(([key, v]) => h.prisma.appSettings.rows.set(key, { key, value: String(v) }));
@@ -186,5 +186,46 @@ describe('fuel = litres × prevailing price per litre', () => {
     for (const byKey of cases)
       for (const slug of Object.values(FUEL_TRIP_SLUGS))
         expect(appResolveFuelQuote(byKey, slug)).toEqual(resolveFuelQuote(byKey, slug));
+  });
+});
+
+describe('multi-day fuel (fair, distance-based)', () => {
+  const byKey = {
+    fuel_price_per_litre: 1000,
+    'fuel_litres_lga:Port Harcourt': 3,
+    'fuel_litres_lga:Obio/Akpor': 4,
+    'fuel_litres_lga:Eleme': 6,
+    'fuel_litres_lga:Bonny': 25,
+    'fuel_litres_state:Lagos': 60,
+  };
+
+  it('charges by distance: there and back to the farther LGA', () => {
+    expect(resolveMultiDayFuel(byKey, { pickupLGA: 'Port Harcourt', dropoffLGA: 'Obio/Akpor' }))
+      .toEqual({ litres: 8, pricePerLitre: 1000, amount: 8000 });
+    expect(resolveMultiDayFuel(byKey, { pickupLGA: 'Eleme', dropoffLGA: 'Bonny' }).amount).toBe(50000);
+    // A short trip costs less than a long one
+    expect(resolveMultiDayFuel(byKey, { pickupLGA: 'Port Harcourt', dropoffLGA: 'Eleme' }).amount)
+      .toBeLessThan(resolveMultiDayFuel(byKey, { pickupLGA: 'Port Harcourt', dropoffLGA: 'Bonny' }).amount);
+  });
+
+  it('uses the state allocation for inter-state trips', () => {
+    expect(resolveMultiDayFuel(byKey, { pickupLGA: 'Eleme', interstateState: 'Lagos' }).amount).toBe(60000);
+  });
+
+  it('is unavailable until the admin sets litres and a pump price', () => {
+    expect(resolveMultiDayFuel(byKey, { interstateState: 'Kano' }).litres).toBeNull();
+    expect(resolveMultiDayFuel(byKey, { pickupLGA: 'Tai', dropoffLGA: 'Khana' }).litres).toBeNull();
+    expect(resolveMultiDayFuel({ ...byKey, fuel_price_per_litre: 0 }, { pickupLGA: 'Eleme', dropoffLGA: 'Bonny' }).litres).toBeNull();
+    expect(resolveMultiDayFuel(byKey, { pickupLGA: 'Eleme' }).litres).toBeNull(); // incomplete route
+  });
+
+  it('the customer app computes the same multi-day fuel as the server', () => {
+    const inputs = [
+      { pickupLGA: 'Port Harcourt', dropoffLGA: 'Obio/Akpor' }, { pickupLGA: 'Eleme', dropoffLGA: 'Bonny' },
+      { pickupLGA: 'Tai', dropoffLGA: 'Bonny' }, { pickupLGA: 'Eleme', interstateState: 'Lagos' },
+      { interstateState: 'Kano' }, { pickupLGA: 'Eleme' }, {},
+    ];
+    for (const k of [byKey, { ...byKey, 'fuel_litres_lga:Eleme': 6.25 }, {}])
+      for (const i of inputs) expect(appResolveMultiDayFuel(k, i)).toEqual(resolveMultiDayFuel(k, i));
   });
 });

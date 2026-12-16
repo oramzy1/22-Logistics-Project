@@ -67,6 +67,8 @@ export function computeLocationFees(input: LocationInput, rates: Record<string, 
 
   return {
     interstateState,
+    pickupLGA,
+    dropoffLGA,
     interstateRatePerDay,
     interstateDays,
     interstateFee,

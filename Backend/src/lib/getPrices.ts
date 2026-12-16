@@ -75,8 +75,35 @@ export function resolveFuelQuote(byKey: Record<string, number>, slug: string): F
   return { litres: null, pricePerLitre: null, amount: Number.isFinite(legacy) ? legacy : 0 };
 }
 
-/** Fuel quote for every trip type, keyed by package type / airport service. */
-export const getFuelQuotes = async (): Promise<Record<string, FuelQuote>> => {
+// ── Multi-day fuel ──
+// Intra-state: admin sets approx. litres from Port Harcourt to each Rivers LGA
+// ("fuel_litres_lga:<LGA>"). The car leaves base, reaches the pick-up and
+// drop-off and returns, so the drive is ≈ there and back to the farther of
+// the two LGAs: litres = 2 × max(pick-up, drop-off).
+// Inter-state: admin sets approx. litres for the journey to each state
+// ("fuel_litres_state:<State>").
+export const FUEL_LGA_PREFIX = "fuel_litres_lga:";
+export const FUEL_STATE_PREFIX = "fuel_litres_state:";
+
+export type MultiDayFuelInput = { pickupLGA?: string | null; dropoffLGA?: string | null; interstateState?: string | null };
+
+export function resolveMultiDayFuel(byKey: Record<string, number>, i: MultiDayFuelInput): FuelQuote {
+  const ppl = byKey[FUEL_PRICE_PER_LITRE_KEY];
+  let litres = 0;
+  if (i.interstateState) {
+    litres = byKey[`${FUEL_STATE_PREFIX}${i.interstateState}`] ?? 0;
+  } else if (i.pickupLGA && i.dropoffLGA) {
+    const a = byKey[`${FUEL_LGA_PREFIX}${i.pickupLGA}`];
+    const b = byKey[`${FUEL_LGA_PREFIX}${i.dropoffLGA}`];
+    if (a > 0 || b > 0) litres = 2 * Math.max(a > 0 ? a : 0, b > 0 ? b : 0);
+  }
+  if (!(litres > 0) || !(ppl > 0)) return { litres: null, pricePerLitre: null, amount: 0 };
+  litres = Math.round(litres * 10) / 10;
+  return { litres, pricePerLitre: ppl, amount: Math.round(litres * ppl) };
+}
+
+/** All numeric fuel settings, by key. */
+export const getFuelSettings = async (): Promise<Record<string, number>> => {
   const rows = await prisma.appSettings.findMany({
     where: { OR: [{ key: { startsWith: "fuel_" } }, { key: { startsWith: "price_fuel_" } }] },
   });
@@ -85,6 +112,12 @@ export const getFuelQuotes = async (): Promise<Record<string, FuelQuote>> => {
     const n = parseFloat(r.value);
     if (Number.isFinite(n)) byKey[r.key] = n;
   }
+  return byKey;
+};
+
+/** Fuel quote for every trip type, keyed by package type / airport service. */
+export const getFuelQuotes = async (): Promise<Record<string, FuelQuote>> => {
+  const byKey = await getFuelSettings();
   return Object.fromEntries(Object.entries(FUEL_TRIP_SLUGS).map(([trip, slug]) => [trip, resolveFuelQuote(byKey, slug)]));
 };
 
