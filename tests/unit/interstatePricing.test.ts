@@ -40,8 +40,12 @@ import {
 } from '../../Backend/src/lib/interstateRates';
 import { combineLocationPricing, computeBookingPrice } from '../../Backend/src/lib/pricing';
 import { computeLocationFees, OUT_OF_LGA_FEE } from '../../Backend/src/lib/locationFees';
-import { FUEL_TRIP_SLUGS, resolveFuelQuote, resolveMultiDayFuel } from '../../Backend/src/lib/getPrices';
-import { resolveFuelQuote as appResolveFuelQuote, resolveMultiDayFuel as appResolveMultiDayFuel } from '../../Business-User/src/utils/fuel';
+import { describeMultiDayFuel, FUEL_TRIP_SLUGS, resolveFuelQuote, resolveMultiDayFuel } from '../../Backend/src/lib/getPrices';
+import {
+  describeMultiDayFuel as appDescribeMultiDayFuel,
+  resolveFuelQuote as appResolveFuelQuote,
+  resolveMultiDayFuel as appResolveMultiDayFuel,
+} from '../../Business-User/src/utils/fuel';
 
 const seedPrices = (o: Record<string, number>) =>
   Object.entries(o).forEach(([key, v]) => h.prisma.appSettings.rows.set(key, { key, value: String(v) }));
@@ -189,43 +193,63 @@ describe('fuel = litres × prevailing price per litre', () => {
   });
 });
 
-describe('multi-day fuel (fair, distance-based)', () => {
+describe('multi-day fuel: admin enters one-way litres; system adds the return and the days', () => {
   const byKey = {
     fuel_price_per_litre: 1000,
+    fuel_litres_per_day: 10,
     'fuel_litres_lga:Port Harcourt': 3,
-    'fuel_litres_lga:Obio/Akpor': 4,
     'fuel_litres_lga:Eleme': 6,
     'fuel_litres_lga:Bonny': 25,
-    'fuel_litres_state:Lagos': 60,
+    'fuel_litres_state:FCT (Abuja)': 30,
   };
 
-  it('charges by distance: there and back to the farther LGA', () => {
-    expect(resolveMultiDayFuel(byKey, { pickupLGA: 'Port Harcourt', dropoffLGA: 'Obio/Akpor' }))
-      .toEqual({ litres: 8, pricePerLitre: 1000, amount: 8000 });
-    expect(resolveMultiDayFuel(byKey, { pickupLGA: 'Eleme', dropoffLGA: 'Bonny' }).amount).toBe(50000);
-    // A short trip costs less than a long one
-    expect(resolveMultiDayFuel(byKey, { pickupLGA: 'Port Harcourt', dropoffLGA: 'Eleme' }).amount)
-      .toBeLessThan(resolveMultiDayFuel(byKey, { pickupLGA: 'Port Harcourt', dropoffLGA: 'Bonny' }).amount);
+  it('Abuja: 30 L one-way, 1 day = there and back + 1 day of driving', () => {
+    const q = resolveMultiDayFuel(byKey, { interstateState: 'FCT (Abuja)', days: 1 });
+    expect(q).toMatchObject({ oneWayLitres: 30, journeyLitres: 60, dailyLitres: 10, litres: 70, amount: 70000 });
   });
 
-  it('uses the state allocation for inter-state trips', () => {
-    expect(resolveMultiDayFuel(byKey, { pickupLGA: 'Eleme', interstateState: 'Lagos' }).amount).toBe(60000);
+  it('Abuja for 3 days costs more than for 1 day (the company is not left covering extra days)', () => {
+    const q = resolveMultiDayFuel(byKey, { interstateState: 'FCT (Abuja)', days: 3 });
+    expect(q).toMatchObject({ journeyLitres: 60, dailyLitres: 30, litres: 90, amount: 90000 });
+    expect(describeMultiDayFuel(q)).toBe('30 L each way × 2 + 10 L/day × 3 days = 90 L × ₦1,000/L');
   });
 
-  it('is unavailable until the admin sets litres and a pump price', () => {
-    expect(resolveMultiDayFuel(byKey, { interstateState: 'Kano' }).litres).toBeNull();
+  it('one-way intra-state drop-off pays the journey only (there and the return), no daily allowance', () => {
+    const q = resolveMultiDayFuel(byKey, { pickupLGA: 'Port Harcourt', dropoffLGA: 'Bonny', days: 1, oneWay: true });
+    expect(q).toMatchObject({ journeyLitres: 50, dailyLitres: 0, litres: 50, amount: 50000 });
+    expect(describeMultiDayFuel(q)).toBe('25 L each way × 2 = 50 L × ₦1,000/L');
+  });
+
+  it('intra-state hire: farther LGA there and back, plus each day; shorter routes pay less', () => {
+    expect(resolveMultiDayFuel(byKey, { pickupLGA: 'Eleme', dropoffLGA: 'Port Harcourt', days: 2 }).litres).toBe(6 * 2 + 20);
+    expect(resolveMultiDayFuel(byKey, { pickupLGA: 'Port Harcourt', dropoffLGA: 'Eleme', days: 1 }).amount)
+      .toBeLessThan(resolveMultiDayFuel(byKey, { pickupLGA: 'Port Harcourt', dropoffLGA: 'Bonny', days: 1 }).amount);
+  });
+
+  it('is unavailable until the route has litres and there is a pump price', () => {
+    expect(resolveMultiDayFuel(byKey, { interstateState: 'Kano', days: 2 }).litres).toBeNull();
     expect(resolveMultiDayFuel(byKey, { pickupLGA: 'Tai', dropoffLGA: 'Khana' }).litres).toBeNull();
     expect(resolveMultiDayFuel({ ...byKey, fuel_price_per_litre: 0 }, { pickupLGA: 'Eleme', dropoffLGA: 'Bonny' }).litres).toBeNull();
-    expect(resolveMultiDayFuel(byKey, { pickupLGA: 'Eleme' }).litres).toBeNull(); // incomplete route
+    expect(resolveMultiDayFuel(byKey, { pickupLGA: 'Eleme' }).litres).toBeNull();
   });
 
-  it('the customer app computes the same multi-day fuel as the server', () => {
+  it('without a daily allowance set, only the journey is charged', () => {
+    const { fuel_litres_per_day: _, ...noDaily } = byKey;
+    expect(resolveMultiDayFuel(noDaily, { interstateState: 'FCT (Abuja)', days: 3 }).litres).toBe(60);
+  });
+
+  it('the customer app computes and describes it exactly like the server', () => {
     const inputs = [
-      { pickupLGA: 'Port Harcourt', dropoffLGA: 'Obio/Akpor' }, { pickupLGA: 'Eleme', dropoffLGA: 'Bonny' },
-      { pickupLGA: 'Tai', dropoffLGA: 'Bonny' }, { pickupLGA: 'Eleme', interstateState: 'Lagos' },
-      { interstateState: 'Kano' }, { pickupLGA: 'Eleme' }, {},
+      { pickupLGA: 'Port Harcourt', dropoffLGA: 'Eleme', days: 1, oneWay: true },
+      { pickupLGA: 'Eleme', dropoffLGA: 'Bonny', days: 4 },
+      { interstateState: 'FCT (Abuja)', days: 3 }, { interstateState: 'Kano', days: 2 },
+      { pickupLGA: 'Eleme' }, {},
     ];
-    for (const k of [byKey, { ...byKey, 'fuel_litres_lga:Eleme': 6.25 }, {}])
-      for (const i of inputs) expect(appResolveMultiDayFuel(k, i)).toEqual(resolveMultiDayFuel(k, i));
+    for (const k of [byKey, { ...byKey, fuel_litres_per_day: 7.5, 'fuel_litres_lga:Eleme': 6.25 }, {}])
+      for (const i of inputs) {
+        const server = resolveMultiDayFuel(k, i);
+        expect(appResolveMultiDayFuel(k, i)).toEqual(server);
+        expect(appDescribeMultiDayFuel(server)).toBe(describeMultiDayFuel(server));
+      }
   });
 });

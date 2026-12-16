@@ -13,7 +13,7 @@ import { describeShortfall, isPaidInFull, toKobo } from "../lib/paymentAmount";
 import prisma from "../lib/prisma";
 import { AuthRequest } from "../middlewares/auth.middleware";
 import { getIO, emitToAdmin } from "../lib/socket";
-import { getFuelPrices, getFuelSettings, getPackagePrices, resolveMultiDayFuel } from "../lib/getPrices";
+import { describeMultiDayFuel, getFuelPrices, getFuelSettings, getPackagePrices, resolveMultiDayFuel } from "../lib/getPrices";
 import { sendAdminNewBookingEmail } from "../lib/email.service";
 import { checkAndGrantMilestonePromo } from "../lib/promoMilestones";
 import { combineLocationPricing, computeBookingPrice, PricingError } from "../lib/pricing";
@@ -194,15 +194,16 @@ if (rideHours) {
     let fuelAddOnAmount = price.fuelAddOnAmount;
     const addOnLabels = [...price.labels];
 
-    // Multi-day fuel. A 1-day intra-state ONE-WAY trip must include fuel (it
-    // covers the drive there and the car's return to base); otherwise fuel is
-    // an optional add-on. Older app builds send no tripDirection: optional.
+    // Multi-day fuel = 2 × admin one-way litres (there and back) + daily
+    // allowance × days. A 1-day intra-state ONE-WAY drop-off must include fuel
+    // (journey only, no daily allowance); otherwise fuel is an optional add-on. Older app builds send no tripDirection: optional.
     const direction = tripDirection === "ONE_WAY" || tripDirection === "ROUND_TRIP" ? tripDirection : null;
     if (packageType === "Multi-day") {
       const mandatory = !location.interstateState && price.days === 1 && direction === "ONE_WAY";
       if (mandatory || wantsFuel) {
         const q = resolveMultiDayFuel(await getFuelSettings(), {
           pickupLGA: location.pickupLGA, dropoffLGA: location.dropoffLGA, interstateState: location.interstateState,
+          days: price.days, oneWay: mandatory,
         });
         if (q.litres) {
           const label = mandatory ? "Fueling (Required: one-way)" : "Fueling (Pre-paid)";
@@ -210,8 +211,7 @@ if (rideHours) {
             key: "fuel",
             label,
             amount: q.amount,
-            detail: `Approx. ${q.litres} L × ₦${q.pricePerLitre!.toLocaleString("en-NG")}/L`
-              + (location.interstateState ? ` · trip to ${location.interstateState}` : " · there and back"),
+            detail: describeMultiDayFuel(q),
           });
           preDiscountTotal += q.amount;
           fuelAddOnAmount = q.amount;

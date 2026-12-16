@@ -12,11 +12,12 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getCustomExtraPrice = exports.getUpgradePrice = exports.getAirportFuelPrices = exports.getFuelPrices = exports.getFuelQuotes = exports.getFuelSettings = exports.FUEL_STATE_PREFIX = exports.FUEL_LGA_PREFIX = exports.FUEL_TRIP_SLUGS = exports.FUEL_PRICE_PER_LITRE_KEY = exports.getAirportPrices = exports.AIRPORT_SLUG = void 0;
+exports.getCustomExtraPrice = exports.getUpgradePrice = exports.getAirportFuelPrices = exports.getFuelPrices = exports.getFuelQuotes = exports.getFuelSettings = exports.FUEL_PER_DAY_KEY = exports.FUEL_STATE_PREFIX = exports.FUEL_LGA_PREFIX = exports.FUEL_TRIP_SLUGS = exports.FUEL_PRICE_PER_LITRE_KEY = exports.getAirportPrices = exports.AIRPORT_SLUG = void 0;
 exports.getPackagePrices = getPackagePrices;
 exports.getExtensionPrices = getExtensionPrices;
 exports.resolveFuelQuote = resolveFuelQuote;
 exports.resolveMultiDayFuel = resolveMultiDayFuel;
+exports.describeMultiDayFuel = describeMultiDayFuel;
 const prisma_1 = __importDefault(require("./prisma"));
 function getPackagePrices() {
     return __awaiter(this, void 0, void 0, function* () {
@@ -91,31 +92,41 @@ function resolveFuelQuote(byKey, slug) {
     return { litres: null, pricePerLitre: null, amount: Number.isFinite(legacy) ? legacy : 0 };
 }
 // ── Multi-day fuel ──
-// Intra-state: admin sets approx. litres from Port Harcourt to each Rivers LGA
-// ("fuel_litres_lga:<LGA>"). The car leaves base, reaches the pick-up and
-// drop-off and returns, so the drive is ≈ there and back to the farther of
-// the two LGAs: litres = 2 × max(pick-up, drop-off).
-// Inter-state: admin sets approx. litres for the journey to each state
-// ("fuel_litres_state:<State>").
 exports.FUEL_LGA_PREFIX = "fuel_litres_lga:";
 exports.FUEL_STATE_PREFIX = "fuel_litres_state:";
+exports.FUEL_PER_DAY_KEY = "fuel_litres_per_day";
+// Admin enters ONE-WAY litres everywhere (base -> LGA, base -> state). The
+// system adds the return (x2) and a daily driving allowance per hired day:
+//   litres = 2 x one-way + (fuel_litres_per_day x days, unless one-way drop-off)
 function resolveMultiDayFuel(byKey, i) {
-    var _a;
-    const ppl = byKey[exports.FUEL_PRICE_PER_LITRE_KEY];
-    let litres = 0;
+    const ppl = byKey.fuel_price_per_litre;
+    const days = Math.max(1, Math.floor(Number(i.days) || 1));
+    const pos = (n) => (typeof n === "number" && n > 0 ? n : 0);
+    let oneWayLitres = 0;
     if (i.interstateState) {
-        litres = (_a = byKey[`${exports.FUEL_STATE_PREFIX}${i.interstateState}`]) !== null && _a !== void 0 ? _a : 0;
+        oneWayLitres = pos(byKey[`fuel_litres_state:${i.interstateState}`]);
     }
     else if (i.pickupLGA && i.dropoffLGA) {
-        const a = byKey[`${exports.FUEL_LGA_PREFIX}${i.pickupLGA}`];
-        const b = byKey[`${exports.FUEL_LGA_PREFIX}${i.dropoffLGA}`];
-        if (a > 0 || b > 0)
-            litres = 2 * Math.max(a > 0 ? a : 0, b > 0 ? b : 0);
+        oneWayLitres = Math.max(pos(byKey[`fuel_litres_lga:${i.pickupLGA}`]), pos(byKey[`fuel_litres_lga:${i.dropoffLGA}`]));
     }
-    if (!(litres > 0) || !(ppl > 0))
-        return { litres: null, pricePerLitre: null, amount: 0 };
-    litres = Math.round(litres * 10) / 10;
-    return { litres, pricePerLitre: ppl, amount: Math.round(litres * ppl) };
+    const journeyLitres = 2 * oneWayLitres;
+    const dailyLitres = i.oneWay ? 0 : pos(byKey.fuel_litres_per_day) * days;
+    const none = { litres: null, pricePerLitre: null, amount: 0, oneWayLitres, journeyLitres, dailyLitres, days };
+    // No route allocation, or no pump price: fuel can't be priced for this trip.
+    if (!(oneWayLitres > 0) || !(ppl > 0))
+        return none;
+    const litres = Math.round((journeyLitres + dailyLitres) * 10) / 10;
+    return { litres, pricePerLitre: ppl, amount: Math.round(litres * ppl), oneWayLitres, journeyLitres, dailyLitres, days };
+}
+/** Human-readable working, e.g. "30 L each way × 2 + 10 L/day × 3 days = 90 L × ₦1,000/L". */
+function describeMultiDayFuel(q) {
+    if (!q.litres || !q.pricePerLitre)
+        return "";
+    const n = (v) => Number(v.toFixed(1)).toLocaleString("en-NG");
+    const parts = [`${n(q.oneWayLitres)} L each way × 2`];
+    if (q.dailyLitres > 0)
+        parts.push(`${n(q.dailyLitres / q.days)} L/day × ${q.days} day${q.days > 1 ? "s" : ""}`);
+    return `${parts.join(" + ")} = ${n(q.litres)} L × ₦${q.pricePerLitre.toLocaleString("en-NG")}/L`;
 }
 /** All numeric fuel settings, by key. */
 const getFuelSettings = () => __awaiter(void 0, void 0, void 0, function* () {

@@ -173,15 +173,16 @@ const createBooking = (req, res) => __awaiter(void 0, void 0, void 0, function* 
         let preDiscountTotal = combined.total;
         let fuelAddOnAmount = price.fuelAddOnAmount;
         const addOnLabels = [...price.labels];
-        // Multi-day fuel. A 1-day intra-state ONE-WAY trip must include fuel (it
-        // covers the drive there and the car's return to base); otherwise fuel is
-        // an optional add-on. Older app builds send no tripDirection: optional.
+        // Multi-day fuel = 2 × admin one-way litres (there and back) + daily
+        // allowance × days. A 1-day intra-state ONE-WAY drop-off must include fuel
+        // (journey only, no daily allowance); otherwise fuel is an optional add-on. Older app builds send no tripDirection: optional.
         const direction = tripDirection === "ONE_WAY" || tripDirection === "ROUND_TRIP" ? tripDirection : null;
         if (packageType === "Multi-day") {
             const mandatory = !location.interstateState && price.days === 1 && direction === "ONE_WAY";
             if (mandatory || wantsFuel) {
                 const q = (0, getPrices_1.resolveMultiDayFuel)(yield (0, getPrices_1.getFuelSettings)(), {
                     pickupLGA: location.pickupLGA, dropoffLGA: location.dropoffLGA, interstateState: location.interstateState,
+                    days: price.days, oneWay: mandatory,
                 });
                 if (q.litres) {
                     const label = mandatory ? "Fueling (Required: one-way)" : "Fueling (Pre-paid)";
@@ -189,8 +190,7 @@ const createBooking = (req, res) => __awaiter(void 0, void 0, void 0, function* 
                         key: "fuel",
                         label,
                         amount: q.amount,
-                        detail: `Approx. ${q.litres} L × ₦${q.pricePerLitre.toLocaleString("en-NG")}/L`
-                            + (location.interstateState ? ` · trip to ${location.interstateState}` : " · there and back"),
+                        detail: (0, getPrices_1.describeMultiDayFuel)(q),
                     });
                     preDiscountTotal += q.amount;
                     fuelAddOnAmount = q.amount;

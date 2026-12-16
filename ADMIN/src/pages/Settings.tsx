@@ -350,11 +350,31 @@ const [sessionTimeout, setSessionTimeout] = useState("30");
             );
           })}
           <div className="pt-3 border-t border-border space-y-3">
-            <p className="text-sm font-medium">Multi-day, Intra-State: litres from Port Harcourt to each LGA</p>
-            <p className="text-xs text-muted-foreground">
-              Approx. litres to drive from base to that LGA. A trip is charged for the drive there and back to the farther of
-              its pick-up and drop-off LGAs (2 × litres). Required on 1-day one-way trips; optional otherwise.
-            </p>
+            <p className="text-sm font-medium">Multi-day fuel</p>
+            <div className="text-xs text-muted-foreground space-y-1">
+              <p>
+                Enter <span className="font-medium">one-way litres only</span> (base → destination) below. The system adds the
+                return trip and the days of hire automatically:
+              </p>
+              <p className="font-mono">fuel = one-way litres × 2 + daily allowance × days</p>
+              <p>
+                {(() => {
+                  const ppl = parseFloat(values.fuel_price_per_litre ?? '') || 0;
+                  const daily = parseFloat(values.fuel_litres_per_day ?? '') || 0;
+                  const litres = 30 * 2 + daily * 3;
+                  return `Example: a state set to 30 L, hired for 3 days = 30 × 2 + ${daily} × 3 = ${litres} L` +
+                    (ppl ? ` × ₦${ppl.toLocaleString()} = ₦${Math.round(litres * ppl).toLocaleString()}.` : '.');
+                })()}{' '}
+                One-way drop-offs (1-day intra-state, fuel required) pay the journey only: the drive there and the car's return.
+              </p>
+            </div>
+            <Field label="Daily driving allowance (litres per day of hire)">
+              <div className="relative">
+                <input className={`${inputCls} pr-8`} inputMode="decimal" value={values.fuel_litres_per_day ?? ''} onChange={(e) => set('fuel_litres_per_day', e.target.value)} placeholder="0" />
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">L</span>
+              </div>
+            </Field>
+            <p className="text-sm font-medium pt-2">Intra-State: one-way litres from Port Harcourt to each LGA</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-2">
               {RIVERS_LGAS.map((lga) => {
                 const key = `fuel_litres_lga:${lga}`;
@@ -371,9 +391,10 @@ const [sessionTimeout, setSessionTimeout] = useState("30");
             </div>
           </div>
           <details className="pt-3 border-t border-border">
-            <summary className="text-sm font-medium cursor-pointer">Multi-day, Inter-State: litres per destination state (optional add-on)</summary>
+            <summary className="text-sm font-medium cursor-pointer">Inter-State: one-way litres from Port Harcourt to each state</summary>
             <p className="text-xs text-muted-foreground mt-2">
-              Approx. litres for the journey to that state. Leave blank to hide the fueling option for that state.
+              One-way only; the system doubles it for the return and adds the daily allowance. Leave blank to hide the fueling
+              option for that state.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-2 mt-3">
               {interstateStates.map(({ state }) => {

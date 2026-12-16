@@ -55,7 +55,7 @@ import { showToast } from "../utils/toast";
 import { TimeSlotPicker } from "@/src/ui/TimeSlotPicker";
 import { useInterstateRates } from "@/hooks/useInterstateRates";
 import { airportServiceLabel } from "@/src/utils/tripLabels";
-import { resolveFuelQuote, resolveMultiDayFuel } from "@/src/utils/fuel";
+import { describeMultiDayFuel, resolveFuelQuote, resolveMultiDayFuel, type MultiDayFuelQuote } from "@/src/utils/fuel";
 
 export type PriceLine = { key: string; label: string; amount: number; detail?: string };
 const naira = (n: number) => `₦${Math.round(n).toLocaleString()}`;
@@ -240,6 +240,8 @@ const fuelQuote =
           pickupLGA,
           dropoffLGA: interstateLocation ? null : dropoffLGA,
           interstateState: interstateLocation?.label,
+          days: multiDayCount,
+          oneWay: fuelMandatory,
         })
       : FUEL_SLUG[pkg]
         ? resolveFuelQuote(priceMap, FUEL_SLUG[pkg])
@@ -254,14 +256,19 @@ const fuelApplies = fuelSelected;
 const multiFuelPlace = interstateLocation
   ? `the trip to ${interstateLocation.label}`
   : [pickupLGA, dropoffLGA].filter(Boolean).length === 2
-    ? `the drive between ${pickupLGA} and ${dropoffLGA}, including the vehicle's return to base`
+    ? `${pickupLGA} → ${dropoffLGA}`
     : "your trip";
 const fuelTripName = isAirportSchedule
   ? `an ${airportServiceLabel(airportService) || "airport"} schedule`
   : pkg === "multi"
     ? multiFuelPlace
     : `a ${PACKAGE_TYPE[pkg]?.toLowerCase().replace(" hours", "-hour")} schedule`;
-const fuelDisclaimer = !fuelQuote
+const multiFuel = pkg === "multi" ? (fuelQuote as MultiDayFuelQuote | null) : null;
+const fuelDisclaimer = multiFuel
+  ? multiFuel.litres
+    ? `${fuelMandatory ? "Fuel is required for one-way trips. " : ""}Fuel estimate for ${fuelTripName}: ${describeMultiDayFuel(multiFuel)} = ${naira(multiFuel.amount)}. This covers the drive there and the vehicle's return${multiFuel.dailyLitres > 0 ? `, plus local driving for each day of your hire` : ""}. The litres are fixed; the price per litre follows the current pump price.`
+    : ""
+  : !fuelQuote
   ? ""
   : fuelQuote.litres
     ? `${fuelMandatory ? "Fuel is required for one-way trips. " : ""}Fuel estimate: approx. ${fuelQuote.litres} litres for ${fuelTripName}, at the prevailing price of ${naira(fuelQuote.pricePerLitre!)}/litre = ${naira(fuelQuote.amount)}. The litres are fixed; the price per litre follows the current pump price.`
@@ -350,7 +357,9 @@ const validatePickupSelection = (
   // Everything the customer will pay for, itemised. The server recomputes the
   // same lines on submit and its figures are shown on the confirmation screen.
   const fuelDetail = fuelQuote?.litres
-    ? `Approx. ${fuelQuote.litres} L × ${naira(fuelQuote.pricePerLitre!)}/L${pkg === "multi" && !interstateLocation ? " · there and back" : ""}`
+    ? pkg === "multi"
+      ? describeMultiDayFuel(fuelQuote as MultiDayFuelQuote)
+      : `Approx. ${fuelQuote.litres} L × ${naira(fuelQuote.pricePerLitre!)}/L`
     : undefined;
 
   const lineItems = useMemo<PriceLine[]>(() => {
