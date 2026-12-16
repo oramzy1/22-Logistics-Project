@@ -12,6 +12,8 @@ interface LocationInputProps {
   street: string;
   lga: string;
   options?: string[];
+  /** LGAs switched off by the admin: shown greyed out, not selectable. */
+  unavailable?: string[];
   onStreetChange: (val: string) => void;
   onLGASelect: (lga: string) => void;
 }
@@ -23,6 +25,7 @@ export const LocationInput: React.FC<LocationInputProps> = ({
   street,
   lga,
   options = RIVERS_LGAS,
+  unavailable = [],
   onStreetChange,
   onLGASelect,
 }) => (
@@ -37,7 +40,11 @@ export const LocationInput: React.FC<LocationInputProps> = ({
     {/* Sits visually below the address input - no label so it reads as part of the same field */}
     <DropdownInput
       placeholder="Select LGA (Rivers State)"
-      options={options}
+      options={options.map((o) =>
+        unavailable.includes(o)
+          ? { label: o, value: o, disabled: true, disabledNote: "Not available yet" }
+          : { label: o, value: o },
+      )}
       value={lga}
       onSelect={onLGASelect}
     />

@@ -27,6 +27,7 @@ import {
   parseLegacyLocationNotes,
 } from "../lib/locationFees";
 import { getInterstateRateMap } from "../lib/interstateRates";
+import { assertServiceable, getBlockedAreas, ServiceAreaError } from "../lib/serviceAreas";
 
 
 const OPERATING_START_HOUR = 7;
@@ -185,6 +186,14 @@ if (rideHours) {
       );
     } catch (e) {
       if (e instanceof LocationFeeError) return res.status(400).json({ message: e.message });
+      throw e;
+    }
+
+    // Destinations switched off in the admin dashboard can't be booked.
+    try {
+      assertServiceable(await getBlockedAreas(), location);
+    } catch (e) {
+      if (e instanceof ServiceAreaError) return res.status(400).json({ message: e.message });
       throw e;
     }
     // Multi-day INTER-STATE uses the state's daily rate instead of the base rate.

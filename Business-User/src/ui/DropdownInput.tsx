@@ -162,6 +162,7 @@ export const DropdownInput: React.FC<DropdownInputProps> = ({
               </TouchableOpacity>
             )}
             {filteredOptions.map((item: any, index: any) => {
+              const isDisabled = typeof item === "object" && item !== null && !!item.disabled;
               const isSelected =
                 typeof item === "object" && item !== null && "value" in item
                   ? value === item.value
@@ -170,7 +171,9 @@ export const DropdownInput: React.FC<DropdownInputProps> = ({
               return (
                 <TouchableOpacity
                   key={index}
-                  style={[styles.option, isSelected && styles.selectedOption]}
+                  style={[styles.option, isSelected && styles.selectedOption, isDisabled && styles.disabledOption]}
+                  disabled={isDisabled}
+                  accessibilityState={{ disabled: isDisabled, selected: isSelected }}
                   onPress={() => {
                     const resolved =
                       typeof item === "object" &&
@@ -186,10 +189,14 @@ export const DropdownInput: React.FC<DropdownInputProps> = ({
                     style={[
                       styles.optionText,
                       isSelected && styles.selectedText,
+                      isDisabled && styles.disabledText,
                     ]}
                   >
                     {getOptionLabel(item)}
                   </Text>
+                  {isDisabled && item.disabledNote ? (
+                    <Text style={styles.disabledNote}>{item.disabledNote}</Text>
+                  ) : null}
                 </TouchableOpacity>
               );
             })}
@@ -265,6 +272,17 @@ const createStyles = (themeColors: any) =>
     optionText: {
       fontSize: 14,
       color: themeColors.text,
+    },
+    disabledOption: {
+      opacity: 0.5,
+    },
+    disabledText: {
+      color: themeColors.textSecondary,
+    },
+    disabledNote: {
+      fontSize: 11,
+      color: themeColors.textSecondary,
+      marginTop: 1,
     },
     selectedText: {
       fontWeight: "600",

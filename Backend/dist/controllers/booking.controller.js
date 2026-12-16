@@ -41,6 +41,7 @@ const tripLabels_1 = require("../lib/tripLabels");
 const ids_1 = require("../lib/ids");
 const locationFees_1 = require("../lib/locationFees");
 const interstateRates_1 = require("../lib/interstateRates");
+const serviceAreas_1 = require("../lib/serviceAreas");
 const OPERATING_START_HOUR = 7;
 const OPERATING_END_HOUR = 22;
 const ADVANCE_BOOKING_HOURS = 2;
@@ -164,6 +165,15 @@ const createBooking = (req, res) => __awaiter(void 0, void 0, void 0, function* 
         }
         catch (e) {
             if (e instanceof locationFees_1.LocationFeeError)
+                return res.status(400).json({ message: e.message });
+            throw e;
+        }
+        // Destinations switched off in the admin dashboard can't be booked.
+        try {
+            (0, serviceAreas_1.assertServiceable)(yield (0, serviceAreas_1.getBlockedAreas)(), location);
+        }
+        catch (e) {
+            if (e instanceof serviceAreas_1.ServiceAreaError)
                 return res.status(400).json({ message: e.message });
             throw e;
         }

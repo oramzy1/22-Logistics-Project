@@ -739,7 +739,9 @@ export const updateSettings = async (req: AuthRequest, res: Response) => {
 
       const PRICE_KEY = /^(price_|ext_price_|fuel_)/; // all numeric, >= 0
     const bad = updates.filter(
-      (u) => !u.key || isInterstateSettingKey(u.key) || (PRICE_KEY.test(u.key) && !(Number.isFinite(parseFloat(u.value)) && parseFloat(u.value) >= 0)),
+      (u) => !u.key || isInterstateSettingKey(u.key) ||
+        (u.key.startsWith("route_blocked:") && !/^route_blocked:(lga|state):.+/.test(u.key)) ||
+        (u.key.startsWith("route_blocked:") && u.value !== "0" && u.value !== "1") || (PRICE_KEY.test(u.key) && !(Number.isFinite(parseFloat(u.value)) && parseFloat(u.value) >= 0)),
     );
     if (bad.length)
       return res.status(400).json({ message: `Invalid value for: ${bad.map((b) => b.key).join(", ")}` });

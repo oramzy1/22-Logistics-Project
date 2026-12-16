@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Settings as SettingsIcon, DollarSign, Building2, Bell, Shield, Loader2, Plane, PackagePlus, Trash2, Plus, MapPin, Fuel } from "lucide-react";
+import { Settings as SettingsIcon, DollarSign, Building2, Bell, Shield, Loader2, Plane, PackagePlus, Trash2, Plus, MapPin, Fuel, Route } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -422,6 +422,49 @@ const [sessionTimeout, setSessionTimeout] = useState("30");
             Amount the customer pays on top of their original ride. Leave blank or 0 to auto-calculate (airport rate − ride base price).
           </p>
           {UPGRADE_PRICE_FIELDS.map(renderPrice)}
+        </Section>
+
+        <Section icon={Route} title="Service Areas">
+          <p className="text-xs text-muted-foreground">
+            Switch off places you don't serve yet. Customers see them greyed out as "Not available yet" and can't book them;
+            their prices and fuel litres are kept for when you switch them back on. Click Save Changes to apply.
+          </p>
+          {(() => {
+            const area = (kind: 'lga' | 'state', name: string, locked = false) => {
+              const key = `route_blocked:${kind}:${name}`;
+              const on = locked || values[key] !== '1';
+              return (
+                <div key={key} className="flex items-center justify-between gap-2 py-1">
+                  <span className={`text-sm truncate ${on ? '' : 'text-muted-foreground line-through'}`}>{name}</span>
+                  {locked
+                    ? <span className="text-xs text-muted-foreground">Always on</span>
+                    : <Switch checked={on} aria-label={`${name} available`} onCheckedChange={(v) => set(key, v ? '0' : '1')} />}
+                </div>
+              );
+            };
+            const offLgas = RIVERS_LGAS.filter((l) => values[`route_blocked:lga:${l}`] === '1').length;
+            const offStates = interstateStates.filter((r) => values[`route_blocked:state:${r.state}`] === '1').length;
+            return (
+              <>
+                <details open>
+                  <summary className="text-sm font-medium cursor-pointer">
+                    Rivers State LGAs <span className="text-xs text-muted-foreground">({offLgas} switched off)</span>
+                  </summary>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 mt-2">
+                    {RIVERS_LGAS.map((l) => area('lga', l, l === 'Port Harcourt' || l === 'Obio/Akpor'))}
+                  </div>
+                </details>
+                <details className="pt-3 border-t border-border">
+                  <summary className="text-sm font-medium cursor-pointer">
+                    Inter-State destinations <span className="text-xs text-muted-foreground">({offStates} switched off)</span>
+                  </summary>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 mt-2">
+                    {interstateStates.map((r) => area('state', r.state))}
+                  </div>
+                </details>
+              </>
+            );
+          })()}
         </Section>
 
         <Section icon={MapPin} title="Multi-day Interstate Rates (per day)">

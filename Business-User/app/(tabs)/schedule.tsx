@@ -85,6 +85,15 @@ export default function ScheduleTabScreen() {
   const [extrasEnabled, setExtrasEnabled] = useState(true);
   const { prices } = usePrices();
   const interstateRates = useInterstateRates();
+  // Places switched off in Admin → Service Areas (greyed out; the server also refuses them).
+  const blockedNames = (kind: "lga" | "state") => {
+    const prefix = `route_blocked:${kind}:`;
+    return Object.entries(prices as Record<string, number>)
+      .filter(([k, v]) => k.startsWith(prefix) && v === 1)
+      .map(([k]) => k.slice(prefix.length));
+  };
+  const blockedLGAs = blockedNames("lga").filter((l) => !PH_LGAS.includes(l));
+  const blockedStates = blockedNames("state");
   const { isBusiness } = useAuth();
   // const [pickupLocation, setPickupLocation] = useState("");
   // const [dropoffLocation, setDropoffLocation] = useState("");
@@ -336,10 +345,10 @@ const validatePickupSelection = (
         .filter(Boolean)
         .join(", ");
 
-  const handleLGASelect = (which: "pickup" | "dropoff", lga: string) => {
-    if (which === "pickup") setPickupLGA(lga);
-    else setDropoffLGA(lga);
-    if (!PH_LGAS.includes(lga)) setOutOfLGATarget(which); // trigger modal
+  const handleLGASelect = (which: "pickup" | "dropoff", lga: string | null) => {
+    if (which === "pickup") setPickupLGA(lga ?? "");
+    else setDropoffLGA(lga ?? "");
+    if (lga && !PH_LGAS.includes(lga)) setOutOfLGATarget(which); // trigger modal
   };
 
   const visibleAddOns = useMemo(
@@ -528,6 +537,13 @@ setFieldErrors(errors);
     //   return Alert.alert("Missing Field", "Please select a time slot");
     // }
 
+    // A place may have been switched off in Admin while this screen was open.
+    const unavailablePlace =
+      (interstateLocation && blockedStates.includes(interstateLocation.label) && interstateLocation.label) ||
+      [pickupLGA, interstateLocation ? "" : dropoffLGA].find((l) => l && blockedLGAs.includes(l));
+    if (unavailablePlace) {
+      return Alert.alert("Not available yet", `We don't currently operate in ${unavailablePlace}. Please choose another location.`);
+    }
     if (askTripDirection && !tripDirection) {
       return Alert.alert("Missing field", "Please choose whether this is a one-way or round trip.");
     }
@@ -883,10 +899,11 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
                   const rate = interstateRates.find((r) => r.state === state);
                   setInterstateLocation(rate ? { label: rate.state, price: rate.pricePerDay } : null);
                 }}
-                options={interstateRates.map((r) => ({
-                  label: `${r.state} — ${naira(r.pricePerDay)}/day`,
-                  value: r.state,
-                }))}
+                options={interstateRates.map((r) =>
+                  blockedStates.includes(r.state)
+                    ? { label: r.state, value: r.state, disabled: true, disabledNote: "Not available yet" }
+                    : { label: `${r.state} — ${naira(r.pricePerDay)}/day`, value: r.state },
+                )}
               />
               <InfoBanner
                 variant="info"
@@ -967,7 +984,7 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
             street={pickupStreet}
             lga={pickupLGA}
             onStreetChange={setPickupStreet}
-            onLGASelect={(lga) => handleLGASelect("pickup", lga)}
+  onLGASelect={(lga) => handleLGASelect("pickup", lga)}
           /> */}
 
           <LocationInput
@@ -978,6 +995,7 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
   lga={pickupLGA}
   options={isMultiSchedule ? RIVERS_LGAS : STANDARD_SERVICE_LGAS}
   onStreetChange={setPickupStreet}
+  unavailable={blockedLGAs}
   onLGASelect={(lga) => handleLGASelect("pickup", lga)}
 />
 
@@ -1004,6 +1022,7 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
   lga={dropoffLGA}
   options={isMultiSchedule ? RIVERS_LGAS : STANDARD_SERVICE_LGAS}
   onStreetChange={setDropoffStreet}
+  unavailable={blockedLGAs}
   onLGASelect={(lga) => handleLGASelect("dropoff", lga)}
 />
           )}
