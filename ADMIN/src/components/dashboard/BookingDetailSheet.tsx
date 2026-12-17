@@ -26,6 +26,8 @@ import {
   CalendarDays,
   Fuel,
   Tag,
+  Building2,
+  User,
 } from "lucide-react";
 import {
   airportServiceLabel,
@@ -227,6 +229,15 @@ export function BookingDetailSheet({
                 label="Booked at"
                 value={new Date(b.createdAt).toLocaleString()}
               />
+              {b.business && (
+                <Detail icon={Building2} label="Company" value={b.business.companyName} />
+              )}
+              {b.member && (
+                <Detail icon={User} label="Booked by staff" value={`${b.member.name} (${b.member.role.toLowerCase()})`} />
+              )}
+              {b.department && <Detail icon={Building2} label="Department" value={b.department} />}
+              {b.startedAt && <Detail icon={Clock} label="Trip started" value={new Date(b.startedAt).toLocaleString()} />}
+              {b.completedAt && <Detail icon={Clock} label="Trip completed" value={new Date(b.completedAt).toLocaleString()} />}
             </div>
 
             {b.addOns?.length > 0 && (

@@ -401,7 +401,7 @@ const arriveAtPickup = (req, res) => __awaiter(void 0, void 0, void 0, function*
                 .json({ message: "Booking not found or not in accepted state" });
         const updated = yield prisma_1.default.booking.update({
             where: { id: bookingId },
-            data: { status: "ARRIVED" },
+            data: { status: "ARRIVED", arrivedAt: new Date() },
             include: {
                 driver: {
                     select: {
@@ -454,7 +454,7 @@ const startTrip = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
                 .json({ message: "Booking not found or not accepted" });
         const updated = yield prisma_1.default.booking.update({
             where: { id: bookingId },
-            data: { status: "IN_PROGRESS" },
+            data: { status: "IN_PROGRESS", startedAt: new Date() },
             include: {
                 driver: {
                     select: {
@@ -659,7 +659,7 @@ const endTrip = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
                 .json({ message: "Trip not found or not running." });
         const updated = yield prisma_1.default.booking.update({
             where: { id: bookingId },
-            data: { status: "COMPLETED" },
+            data: { status: "COMPLETED", completedAt: new Date() },
             include: {
                 driver: {
                     select: {

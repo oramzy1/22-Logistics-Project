@@ -11,9 +11,9 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
-var _a;
+var _a, _b, _c;
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.sendExtensionEmail = exports.sendAdminBookingStatusEmail = exports.sendAdminNewBookingEmail = exports.sendPromoEmail = exports.sendTripDelayEmail = exports.sendSupportRequestEmail = exports.sendTripCompletionEmail = exports.sendDriverStatusEmail = exports.sendWelcomeEmail = exports.sendPasswordResetEmail = exports.sendVerificationEmail = void 0;
+exports.sendBusinessInviteEmail = exports.sendExtensionEmail = exports.sendAdminBookingStatusEmail = exports.sendAdminNewBookingEmail = exports.sendPromoEmail = exports.sendTripDelayEmail = exports.sendSupportRequestEmail = exports.sendTripCompletionEmail = exports.sendDriverStatusEmail = exports.sendWelcomeEmail = exports.sendPasswordResetEmail = exports.sendVerificationEmail = void 0;
 exports.sendEmail = sendEmail;
 const tripLabels_1 = require("./tripLabels");
 // // Backend/src/lib/email.service.ts
@@ -448,3 +448,55 @@ const sendExtensionEmail = (email, name, role, customerName, trackingId, hours, 
     `);
 });
 exports.sendExtensionEmail = sendExtensionEmail;
+// Store links for staff invites. Set APP_STORE_URL once the iOS app is live.
+const PLAY_STORE_URL = (_b = process.env.PLAY_STORE_URL) !== null && _b !== void 0 ? _b : "https://play.google.com/store/apps/details?id=com.vendoramarketplace.logistics";
+const APP_STORE_URL = (_c = process.env.APP_STORE_URL) !== null && _c !== void 0 ? _c : "";
+const MEMBER_ROLE_TEXT = {
+    ADMIN: "Company Administrator (manage staff, view all company schedules, reports and invoices)",
+    MANAGER: "Manager (schedule rides and view your department's schedules and reports)",
+    STAFF: "Staff (schedule rides for company business)",
+};
+const sendBusinessInviteEmail = (email, d) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a;
+    const btn = (href, label) => `<a href="${escapeHtml(href)}" style="display:inline-block;margin:6px;padding:12px 20px;background:#0B1B2B;color:#E4C77B;text-decoration:none;border-radius:10px;font-weight:700">${label}</a>`;
+    sendEmail(email, `${d.companyName} invited you to 22Logistics`, `
+    <div style="font-family:sans-serif;max-width:480px;margin:auto;padding:32px;border:1px solid #eee;border-radius:16px">
+      ${emailHeader()}
+      <h2 style="color:#0B1B2B;margin-bottom:8px">Hi ${escapeHtml(d.name)},</h2>
+      <p style="color:#374151;line-height:1.6">
+        <strong>${escapeHtml(d.inviterName)}</strong> has invited you to schedule rides on behalf of
+        <strong>${escapeHtml(d.companyName)}</strong> on 22Logistics.
+      </p>
+      <p style="color:#374151;line-height:1.6;margin:0">
+        Role: <strong>${escapeHtml((_a = MEMBER_ROLE_TEXT[d.role]) !== null && _a !== void 0 ? _a : d.role)}</strong>
+        ${d.department ? `<br/>Department: <strong>${escapeHtml(d.department)}</strong>` : ""}
+      </p>
+      <div style="background:#F9F6F0;border-radius:12px;padding:20px;margin:24px 0;border-left:4px solid #E4C77B">
+        <p style="color:#0B1B2B;font-weight:600;margin:0 0 8px">How to join</p>
+        <ol style="color:#374151;font-size:14px;line-height:1.7;margin:0;padding-left:18px">
+          <li>Download the 22Logistics app.</li>
+          <li>Sign up or log in with <strong>${escapeHtml(email)}</strong> (this email address).</li>
+          <li>Go to <strong>Account → Join a Company</strong> and enter your invitation code.</li>
+        </ol>
+        <p style="color:#6B7280;font-size:13px;margin:10px 0 0">
+          Already use 22Logistics with this email? The invitation is waiting in the app under
+          <strong>Account → Join a Company</strong>; tap Accept, no code needed.
+        </p>
+      </div>
+      <div style="text-align:center">
+        ${btn(PLAY_STORE_URL, "Get it on Google Play")}
+        ${APP_STORE_URL ? btn(APP_STORE_URL, "Download on the App Store") : ""}
+      </div>
+      <p style="color:#374151;text-align:center;margin:24px 0 4px">Your invitation code</p>
+      <div style="font-size:32px;font-weight:800;letter-spacing:6px;color:#E4C77B;text-align:center;padding:8px 0 16px">
+        ${escapeHtml(d.code)}
+      </div>
+      <p style="color:#9CA3AF;font-size:13px;text-align:center">
+        The code works only with this email address and expires on
+        ${d.expiresAt.toLocaleDateString("en-NG", { day: "numeric", month: "long", year: "numeric" })}.
+        If you weren't expecting this, you can ignore this email.
+      </p>
+    </div>
+    `);
+});
+exports.sendBusinessInviteEmail = sendBusinessInviteEmail;

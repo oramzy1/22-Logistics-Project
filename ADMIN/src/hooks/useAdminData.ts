@@ -7,6 +7,7 @@ import type {
   AdminUser,
   AppSetting,
   InterstateRate,
+  ServiceAreas,
   ChartData,
   DashboardStats,
   Paginated,
@@ -193,12 +194,28 @@ export const useInterstateRates = () =>
 
 const useInterstateMutation = <T,>(fn: (v: T) => Promise<unknown>) => {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-interstate-rates"] }) });
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin-interstate-rates"] });
+      qc.invalidateQueries({ queryKey: ["admin-service-areas"] });
+    },
+  });
 };
 export const useSaveInterstateRate = () =>
   useInterstateMutation((b: InterstateRate) => api.put("/admin/interstate-rates", b));
 export const useDeleteInterstateRate = () =>
   useInterstateMutation((state: string) => api.delete(`/admin/interstate-rates/${encodeURIComponent(state)}`));
+
+export const useServiceAreas = () =>
+  useQuery({ queryKey: ["admin-service-areas"], queryFn: () => api.get<ServiceAreas>("/admin/public/service-areas") });
+export const useSetServiceArea = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (b: { state: string; lga?: string; blocked: boolean; reason?: string }) => api.put("/admin/service-areas", b),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-service-areas"] }),
+  });
+};
 
 export const useBookingStats = () =>
   useQuery({

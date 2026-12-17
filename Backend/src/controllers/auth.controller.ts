@@ -10,6 +10,7 @@ import {
   sendVerificationEmail,
 } from "../lib/email.service";
 import prisma from "../lib/prisma";
+import { isBusinessProfileComplete, staffCantOwnMessage, staffMembershipOf } from "../lib/business";
 import { sendWelcomeEmail } from "../lib/email.service";
 import { OAuth2Client } from "google-auth-library";
 import { AuthRequest } from "../middlewares/auth.middleware";
@@ -626,61 +627,70 @@ export const appleAuth = async (req: Request, res: Response) => {
   }
 };
 
+// Business details. Used at business sign-up and when an Individual switches
+// to Business Mode for the first time; the details are kept afterwards.
 export const completeBusiness = async (req: AuthRequest, res: Response) => {
   try {
-    const {
+    const text = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+    const companyName = text(req.body?.companyName, 120);
+    const companyEmail = text(req.body?.companyEmail, 160).toLowerCase();
+    const companyAddress = text(req.body?.companyAddress, 300);
+    const companyPhone = text(req.body?.companyPhone, 30);
+    const department = text(req.body?.department, 60);
+    const adminPhone = text(req.body?.adminPhone, 30);
+    const scheduleType = req.body?.scheduleType === "self" ? "self" : "others";
+    const cacNumber = text(req.body?.cacNumber, 40);
+
+    if (!companyName || !companyEmail || !companyAddress || !companyPhone)
+      return res.status(400).json({ message: "Company name, email, address and phone are required." });
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(companyEmail))
+      return res.status(400).json({ message: "Enter a valid company email." });
+
+    const authUser = await prisma.user.findUnique({
+      where: { id: req.user!.id },
+      select: { name: true, email: true, role: true, phone: true, businessProfile: true },
+    });
+    if (!authUser) return res.status(404).json({ message: "User not found" });
+    if (authUser.role !== "INDIVIDUAL" && authUser.role !== "BUSINESS")
+      return res.status(403).json({ message: "Only customer accounts can have a business profile." });
+
+    const membership = await staffMembershipOf(req.user!.id);
+    if (membership) return res.status(409).json({ message: staffCantOwnMessage(membership.business.companyName) });
+
+    const existing = authUser.businessProfile;
+    if (isBusinessProfileComplete(existing))
+      return res.status(409).json({ message: "Business details are already on file. Switch to Business Mode from your account." });
+
+    const details = {
       companyName,
       companyEmail,
       companyAddress,
       companyPhone,
+      adminName: authUser.name,
+      adminEmail: authUser.email,
       department,
-      adminPhone,
+      adminPhone: adminPhone || authUser.phone || "",
       scheduleType,
-      cacNumber,
-    } = req.body;
-
-    // Check they don't already have a business profile
-    const existing = await prisma.businessProfile.findUnique({
-      where: { userId: req.user!.id },
-    });
-    if (existing) {
-      return res
-        .status(400)
-        .json({ message: "Business profile already exists" });
-    }
-
-    const authUser = await prisma.user.findUnique({
-      where: { id: req.user!.id },
-      select: { name: true, email: true },
-    });
-    if (!authUser) return res.status(404).json({ message: "User not found" });
+      cacNumber: cacNumber || null,
+      ...(req.file?.path ? { logoUrl: req.file.path } : {}),
+    };
 
     await prisma.user.update({
       where: { id: req.user!.id },
       data: {
         role: "BUSINESS",
-        phone: adminPhone,
-        businessProfile: {
-          create: {
-            companyName,
-            companyEmail,
-            companyAddress,
-            companyPhone,
-            adminName: authUser.name,
-            adminEmail: authUser.email,
-            department: department ?? "",
-            adminPhone,
-            scheduleType: scheduleType || "others",
-            cacNumber: cacNumber || null,
-            logoUrl: req.file?.path ?? null,
-          },
-        },
+        ...(adminPhone ? { phone: adminPhone } : {}),
+        // Older quick-switch accounts have a placeholder profile: complete it.
+        businessProfile: existing
+          ? { update: details }
+          : { create: { ...details, logoUrl: req.file?.path ?? null } },
       },
     });
 
     res.json({ message: "Business profile completed" });
   } catch (error) {
-    res.status(500).json({ message: "Server error", error });
+    console.error("completeBusiness error:", error instanceof Error ? error.message : error);
+    res.status(500).json({ message: "Server error" });
   }
 };
 

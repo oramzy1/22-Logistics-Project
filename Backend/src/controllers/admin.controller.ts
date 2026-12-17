@@ -11,6 +11,13 @@ import { sendPromoEmail } from "../lib/email.service";
 import { cacheDel, cacheGet, cacheSet } from "../lib/redis";
 import { calculatePromoDiscount, PromoError } from "../lib/promo";
 import {
+  clearServiceAreaCache,
+  getServiceAreas,
+  isServiceAreaSettingKey,
+  ServiceAreaError,
+  setAreaBlocked,
+} from "../lib/serviceAreas";
+import {
   deleteInterstateRate,
   getInterstateRates,
   InterstateRateError,
@@ -598,6 +605,8 @@ export const getAllBookings = async (req: AuthRequest, res: Response) => {
           customer: {
             select: { name: true, email: true, role: true, avatarUrl: true },
           },
+          business: { select: { companyName: true } },
+          member: { select: { name: true, role: true } },
           driver: {
             select: {
               name: true,
@@ -723,7 +732,7 @@ export const getSettings = async (req: AuthRequest, res: Response) => {
     if (cached) return res.json(cached);
     const settings = (await prisma.appSettings.findMany({
       orderBy: { key: "asc" },
-    })).filter((s) => !isInterstateSettingKey(s.key)); // managed via /interstate-rates
+    })).filter((s) => !isInterstateSettingKey(s.key) && !isServiceAreaSettingKey(s.key)); // managed via their own endpoints
     await cacheSet("admin:settings", settings, 60);
     res.json(settings);
   } catch (error) {
@@ -740,8 +749,7 @@ export const updateSettings = async (req: AuthRequest, res: Response) => {
       const PRICE_KEY = /^(price_|ext_price_|fuel_)/; // all numeric, >= 0
     const bad = updates.filter(
       (u) => !u.key || isInterstateSettingKey(u.key) ||
-        (u.key.startsWith("route_blocked:") && !/^route_blocked:(lga|state):.+/.test(u.key)) ||
-        (u.key.startsWith("route_blocked:") && u.value !== "0" && u.value !== "1") || (PRICE_KEY.test(u.key) && !(Number.isFinite(parseFloat(u.value)) && parseFloat(u.value) >= 0)),
+        isServiceAreaSettingKey(u.key) || (PRICE_KEY.test(u.key) && !(Number.isFinite(parseFloat(u.value)) && parseFloat(u.value) >= 0)),
     );
     if (bad.length)
       return res.status(400).json({ message: `Invalid value for: ${bad.map((b) => b.key).join(", ")}` });
@@ -778,7 +786,8 @@ export const getPublicPrices = async (req: Request, res: Response) => {
       select: { key: true, value: true },
     });
     const prices: Record<string, number> = {};
-    for (const s of settings) if (!isInterstateSettingKey(s.key)) prices[s.key] = parseFloat(s.value);
+    for (const s of settings)
+      if (!isInterstateSettingKey(s.key) && !isServiceAreaSettingKey(s.key)) prices[s.key] = parseFloat(s.value);
 
     await cacheSet("public:prices", prices, 300);
   res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
@@ -798,8 +807,33 @@ export const getPublicInterstateRates = async (_req: Request, res: Response) => 
   }
 };
 
+// ── SERVICE AREAS (blocked states / LGAs) ──────────────────────
+export const getPublicServiceAreas = async (_req: Request, res: Response) => {
+  try {
+    const states = (await getInterstateRates()).map((r) => r.state);
+    res.set("Cache-Control", "public, max-age=60");
+    res.json(await getServiceAreas(states));
+  } catch (error) {
+    res.status(500).json({ message: "Server error", error });
+  }
+};
+
+export const setServiceAreaHandler = async (req: AuthRequest, res: Response) => {
+  try {
+    const states = (await getInterstateRates()).map((r) => r.state);
+    const result = await setAreaBlocked(req.body ?? {}, states, req.user!.id);
+    await audit(req.user!.id, result.blocked ? "BLOCK_SERVICE_AREA" : "UNBLOCK_SERVICE_AREA", "SETTINGS", undefined, result);
+    getIO().emit("prices:updated");
+    res.json({ message: result.blocked ? "Area blocked" : "Area re-opened", area: result });
+  } catch (error) {
+    if (error instanceof ServiceAreaError) return res.status(400).json({ message: error.message });
+    res.status(500).json({ message: "Server error", error });
+  }
+};
+
 const ratesChanged = async () => {
   await cacheDel("public:prices");
+  await clearServiceAreaCache(); // the destination list follows the rate table
   getIO().emit("prices:updated");
 };
 

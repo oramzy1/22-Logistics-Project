@@ -1,7 +1,7 @@
 import { useAuth } from "@/context/AuthContext";
 import { PrimaryButton } from "@/src/ui/PrimaryButton";
 import * as ImagePicker from "expo-image-picker";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   Building,
   CheckCircle2,
@@ -41,6 +41,8 @@ const STEPS = ["Company Info", "Admin Details", "Business Setup"];
 
 export default function CompleteBusinessProfileScreen() {
   const router = useRouter();
+  // Opened from Account → Switch to Business Mode (vs. business sign-up).
+  const fromAccount = useLocalSearchParams<{ from?: string }>().from === "account";
   const { refreshUser, user } = useAuth();
   const [currentStep, setCurrentStep] = useState(0);
   const [countryCode, setCountryCode] = useState("+234");
@@ -122,7 +124,7 @@ export default function CompleteBusinessProfileScreen() {
         } as any);
       }
 
-      await fetch(
+      const res = await fetch(
         `${process.env.EXPO_PUBLIC_API_URL}/auth/complete-business-profile`,
         {
           method: "POST",
@@ -130,12 +132,16 @@ export default function CompleteBusinessProfileScreen() {
           body: formData,
         },
       );
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.message || "Could not save your business details.");
+      }
 
       await refreshUser();
-      showToast.success("Business profile complete! Welcome.");
+      showToast.success(fromAccount ? "Business Mode enabled" : "Business profile complete! Welcome.");
       router.replace("/(tabs)");
     } catch (err: any) {
-      setError(err?.response?.data?.message || "Failed. Please try again.");
+      setError(err?.message || "Failed. Please try again.");
     } finally {
       setIsLoading(false);
     }
@@ -143,7 +149,13 @@ export default function CompleteBusinessProfileScreen() {
 
   return (
     <SafeAreaView style={s.container}>
-      <View style={s.headerBar} />
+      <View style={s.headerBar}>
+        {fromAccount && (
+          <TouchableOpacity onPress={() => router.back()} style={s.headerBack} accessibilityLabel="Cancel">
+            <Text style={s.headerBackText}>Cancel</Text>
+          </TouchableOpacity>
+        )}
+      </View>
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={{ flex: 1 }}
@@ -155,7 +167,9 @@ export default function CompleteBusinessProfileScreen() {
             {currentStep === 2 && "Finalize your Business Account"}
           </Text>
           <Text style={s.subtitle}>
-            Complete your business profile to access all features.
+            {fromAccount
+              ? "Add your business details once to switch to Business Mode. Your personal trips stay separate."
+              : "Complete your business profile to access all features."}
           </Text>
 
           {/* Progress bar */}
@@ -389,6 +403,8 @@ export default function CompleteBusinessProfileScreen() {
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#FFF" },
+  headerBack: { position: "absolute", left: 20, bottom: 18, padding: 6 },
+  headerBackText: { color: "#fff", fontWeight: "700", fontSize: 14 },
   headerBar: {
     height: 70,
     backgroundColor: "#0B1B2B",

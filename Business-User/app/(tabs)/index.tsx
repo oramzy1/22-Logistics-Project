@@ -277,6 +277,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useSchedule } from "@/context/ScheduleContext";
 import { AppHeader } from "@/src/ui/AppHeader";
 import { BusinessHome } from "@/src/ui/BusinessHome";
+import { useBusiness } from "@/hooks/useBusiness";
 import { HomeSkeleton } from "@/src/ui/skeletons/HomeSkeleton";
 import { colors, radius, spacing } from "@/src/ui/theme";
 import { useAppTheme } from "@/src/ui/useAppTheme";
@@ -294,7 +295,10 @@ import { PremiumStrip, PromoSection } from "@/src/ui/home/PromoSection";
 export default function HomeTabScreen() {
   const { promos } = useUserPromos();
   const { prices } = usePrices();
-  const { isBusiness, user, isLoading, signOut } = useAuth();
+  const { isBusiness: isBusinessOwner, user, isLoading, signOut } = useAuth();
+  const { business } = useBusiness();
+  // Company owners and their staff both get the business home.
+  const isBusiness = isBusinessOwner || !!business;
   const { setSelectedPackage } = useSchedule();
   const { colors: themeColors } = useAppTheme();
   const styles = createStyles(themeColors);

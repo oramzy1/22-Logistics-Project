@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import type { LucideIcon } from "lucide-react";
-import { useAddOns, useCreateAddOn, useDeleteAddOn, useDeleteInterstateRate, useInterstateRates, useSaveInterstateRate, useSettings, useUpdateAddOn, useUpdateSettings } from "@/hooks/useAdminData";
+import { useAddOns, useCreateAddOn, useDeleteAddOn, useDeleteInterstateRate, useInterstateRates, useSaveInterstateRate, useServiceAreas, useSetServiceArea, useSettings, useUpdateAddOn, useUpdateSettings } from "@/hooks/useAdminData";
 
 const Section = ({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: React.ReactNode }) => (
   <div className="bg-surface rounded-xl border border-border p-5">
@@ -159,6 +159,119 @@ const InterstateRatesManager = () => {
           }}>
           <Plus className="mr-1 h-4 w-4" /> Add
         </Button>
+      </div>
+    </>
+  );
+};
+
+type PendingBlock = { state: string; lga?: string; reason: string };
+
+const ServiceAreasManager = () => {
+  const { data, isLoading } = useServiceAreas();
+  const setArea = useSetServiceArea();
+  const [filter, setFilter] = useState('');
+  const [pending, setPending] = useState<PendingBlock | null>(null);
+
+  if (isLoading || !data) return <Loader2 className="h-4 w-4 animate-spin" />;
+
+  const save = (b: { state: string; lga?: string; blocked: boolean; reason?: string }) =>
+    setArea.mutate(b, {
+      onSuccess: () => {
+        toast.success(`${b.lga ? `${b.lga}, ` : ''}${b.state} ${b.blocked ? 'blocked' : 're-opened'}`);
+        setPending(null);
+      },
+      onError: (e: Error) => toast.error(e?.message || 'Failed'),
+    });
+
+  const q = filter.trim().toLowerCase();
+  const states = data.states.filter((st) =>
+    !q || st.name.toLowerCase().includes(q) || st.lgas.some((l) => l.name.toLowerCase().includes(q)));
+
+  const reasonForm = (state: string, lga?: string) =>
+    pending && pending.state === state && pending.lga === lga ? (
+      <div className="flex flex-wrap items-center gap-2 rounded-md border border-border p-2 my-2">
+        <span className="text-xs text-muted-foreground">Reason shown to customers for {lga ?? state}:</span>
+        <input
+          autoFocus
+          className={`${inputCls} flex-1 min-w-[200px]`}
+          maxLength={200}
+          placeholder="e.g. Temporarily suspended for safety reasons"
+          value={pending.reason}
+          onChange={(e) => setPending({ ...pending, reason: e.target.value })}
+        />
+        <Button size="sm" disabled={setArea.isPending} onClick={() => save({ state, lga, blocked: true, reason: pending.reason })}>Block</Button>
+        <Button size="sm" variant="ghost" onClick={() => setPending(null)}>Cancel</Button>
+      </div>
+    ) : null;
+
+  return (
+    <>
+      <p className="text-xs text-muted-foreground">
+        Block a whole state, or only some of its LGAs (e.g. areas that are temporarily unsafe or routes you don't run yet).
+        Customers see blocked places greyed out and get your reason when they tap them; new schedules there are refused.
+        Prices and fuel litres are kept, so you can re-open a place at any time. Changes apply immediately.
+      </p>
+      <input className={inputCls} placeholder="Search states or LGAs…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+      <div className="space-y-2">
+        {states.map((st) => {
+          const blockedLgas = st.lgas.filter((l) => l.blockedReason).length;
+          const isHome = st.name === 'Rivers';
+          return (
+            <details key={st.name} className="rounded-md border border-border" open={!!q && q.length > 2}>
+              <summary className="flex flex-wrap items-center gap-2 px-3 py-2 cursor-pointer">
+                <span className={`text-sm font-medium ${st.blockedReason ? 'line-through text-muted-foreground' : ''}`}>{st.name}</span>
+                {st.blockedReason ? (
+                  <span className="text-xs rounded-full bg-destructive/15 text-destructive px-2 py-0.5">Whole state blocked</span>
+                ) : blockedLgas ? (
+                  <span className="text-xs rounded-full bg-amber-500/15 text-amber-600 px-2 py-0.5">{blockedLgas} of {st.lgas.length} LGAs blocked</span>
+                ) : (
+                  <span className="text-xs text-muted-foreground">{st.lgas.length ? `${st.lgas.length} LGAs open` : 'Open'}</span>
+                )}
+                {!isHome && (
+                  <span className="ml-auto flex items-center gap-2" onClick={(e) => e.preventDefault()}>
+                    <span className="text-xs text-muted-foreground">Whole state</span>
+                    <Switch
+                      checked={!st.blockedReason}
+                      aria-label={`${st.name} available`}
+                      onCheckedChange={(on) => (on ? save({ state: st.name, blocked: false }) : setPending({ state: st.name, reason: '' }))}
+                    />
+                  </span>
+                )}
+              </summary>
+              <div className="px-3 pb-3">
+                {reasonForm(st.name)}
+                {st.blockedReason && <p className="text-xs text-destructive mb-2">Reason: {st.blockedReason}</p>}
+                {st.lgas.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">No LGA list for this destination; it can only be blocked as a whole.</p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6">
+                    {st.lgas
+                      .filter((l) => !q || st.name.toLowerCase().includes(q) || l.name.toLowerCase().includes(q))
+                      .map((l) => (
+                        <div key={l.name} className="py-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={`text-sm truncate ${l.blockedReason ? 'line-through text-muted-foreground' : ''}`} title={l.blockedReason ?? undefined}>{l.name}</span>
+                            {l.locked ? (
+                              <span className="text-xs text-muted-foreground">Always on</span>
+                            ) : (
+                              <Switch
+                                checked={!l.blockedReason}
+                                disabled={!!st.blockedReason}
+                                aria-label={`${l.name} available`}
+                                onCheckedChange={(on) => (on ? save({ state: st.name, lga: l.name, blocked: false }) : setPending({ state: st.name, lga: l.name, reason: '' }))}
+                              />
+                            )}
+                          </div>
+                          {l.blockedReason && <p className="text-[11px] text-muted-foreground truncate" title={l.blockedReason}>{l.blockedReason}</p>}
+                          {reasonForm(st.name, l.name)}
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </div>
+            </details>
+          );
+        })}
       </div>
     </>
   );
@@ -425,46 +538,7 @@ const [sessionTimeout, setSessionTimeout] = useState("30");
         </Section>
 
         <Section icon={Route} title="Service Areas">
-          <p className="text-xs text-muted-foreground">
-            Switch off places you don't serve yet. Customers see them greyed out as "Not available yet" and can't book them;
-            their prices and fuel litres are kept for when you switch them back on. Click Save Changes to apply.
-          </p>
-          {(() => {
-            const area = (kind: 'lga' | 'state', name: string, locked = false) => {
-              const key = `route_blocked:${kind}:${name}`;
-              const on = locked || values[key] !== '1';
-              return (
-                <div key={key} className="flex items-center justify-between gap-2 py-1">
-                  <span className={`text-sm truncate ${on ? '' : 'text-muted-foreground line-through'}`}>{name}</span>
-                  {locked
-                    ? <span className="text-xs text-muted-foreground">Always on</span>
-                    : <Switch checked={on} aria-label={`${name} available`} onCheckedChange={(v) => set(key, v ? '0' : '1')} />}
-                </div>
-              );
-            };
-            const offLgas = RIVERS_LGAS.filter((l) => values[`route_blocked:lga:${l}`] === '1').length;
-            const offStates = interstateStates.filter((r) => values[`route_blocked:state:${r.state}`] === '1').length;
-            return (
-              <>
-                <details open>
-                  <summary className="text-sm font-medium cursor-pointer">
-                    Rivers State LGAs <span className="text-xs text-muted-foreground">({offLgas} switched off)</span>
-                  </summary>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 mt-2">
-                    {RIVERS_LGAS.map((l) => area('lga', l, l === 'Port Harcourt' || l === 'Obio/Akpor'))}
-                  </div>
-                </details>
-                <details className="pt-3 border-t border-border">
-                  <summary className="text-sm font-medium cursor-pointer">
-                    Inter-State destinations <span className="text-xs text-muted-foreground">({offStates} switched off)</span>
-                  </summary>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 mt-2">
-                    {interstateStates.map((r) => area('state', r.state))}
-                  </div>
-                </details>
-              </>
-            );
-          })()}
+          <ServiceAreasManager />
         </Section>
 
         <Section icon={MapPin} title="Multi-day Interstate Rates (per day)">

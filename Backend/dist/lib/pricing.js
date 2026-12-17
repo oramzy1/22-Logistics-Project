@@ -28,7 +28,7 @@ class PricingError extends Error {
 exports.PricingError = PricingError;
 function computeBookingPrice(i) {
     return __awaiter(this, void 0, void 0, function* () {
-        var _a, _b, _c, _d, _e, _f;
+        var _a, _b, _c, _d, _e, _f, _g;
         const isAirport = i.packageType === "Airport Schedule";
         const isMulti = i.packageType === "Multi-day";
         let base = 0;
@@ -85,6 +85,7 @@ function computeBookingPrice(i) {
             base, basePerDay, days, addOnsTotal, fuel, customPrice, items,
             subtotal: base + addOnsTotal + fuel + customPrice,
             fuelAddOnAmount: includeFuel ? fuel : null,
+            fuelLitres: includeFuel ? (_g = fuelQuote === null || fuelQuote === void 0 ? void 0 : fuelQuote.litres) !== null && _g !== void 0 ? _g : null : null,
             labels: [
                 ...catalog.map((a) => a.label),
                 includeFuel ? fuelLabel : null,

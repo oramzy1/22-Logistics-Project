@@ -32,6 +32,7 @@ export type BookingPayload = {
   pickupLGA?: string;
   dropoffLGA?: string;
   interstateState?: string;
+  interstateLGA?: string;
 };
 
 export const BookingService = {

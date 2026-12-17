@@ -55,6 +55,8 @@ model User {
   supportTickets   SupportTicket[]
   supportMessages  SupportMessage[]
   TripMessages  TripMessages[]
+  memberships   BusinessMember[] @relation("MemberUser")
+  invitesSent   BusinessMember[] @relation("MemberInviter")
 }
 
 model BusinessProfile {
@@ -74,6 +76,48 @@ model BusinessProfile {
   logoUrl        String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+  members        BusinessMember[]
+  bookings       Booking[]        @relation("BusinessBookings")
+}
+
+// Staff ("delegates") who schedule rides on behalf of a company. The company
+// owner (BusinessProfile.user) is the top-level admin and has no member row.
+model BusinessMember {
+  id              String          @id @default(uuid())
+  businessId      String
+  business        BusinessProfile @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  userId          String?         // set when the invite is accepted
+  user            User?           @relation("MemberUser", fields: [userId], references: [id])
+  email           String          // invite is only redeemable by this email
+  name            String
+  role            MemberRole      @default(STAFF)
+  department      String?
+  monthlyLimit    Float?          // optional spending cap per calendar month (NGN)
+  status          MemberStatus    @default(INVITED)
+  inviteCodeHash  String?
+  inviteExpiresAt DateTime?
+  invitedById     String
+  invitedBy       User            @relation("MemberInviter", fields: [invitedById], references: [id])
+  joinedAt        DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  bookings        Booking[]
+
+  @@unique([businessId, email])
+  @@index([userId])
+}
+
+enum MemberRole {
+  ADMIN    // manage staff, see everything
+  MANAGER  // see their department's schedules, reports and usage
+  STAFF    // schedule rides, see their own
+}
+
+enum MemberStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+  REMOVED
 }
 
 model Booking {
@@ -98,7 +142,7 @@ model Booking {
   pickupTime    String?
   outsidePH     Boolean?      @default(false)
   addOns        String[]
-  rideType      Role 
+  rideType      Role
   acceptedByDriverAt  DateTime?
   airportService  String?
 multiDayTripType String?
@@ -117,6 +161,19 @@ expectedDropoffAt DateTime?
   promoCode       String?
   discountAmount  Float?   @default(0)
   fuelAddOnAmount Float?
+  fuelLitres      Float?
+
+  // Company schedules: which company, which staff member, which department.
+  businessId    String?
+  business      BusinessProfile? @relation("BusinessBookings", fields: [businessId], references: [id])
+  memberId      String?
+  member        BusinessMember?  @relation(fields: [memberId], references: [id])
+  department    String?
+
+  // Journey timestamps (for business reports)
+  arrivedAt     DateTime?
+  startedAt     DateTime?
+  completedAt   DateTime?
 
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt

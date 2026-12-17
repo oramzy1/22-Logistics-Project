@@ -18,6 +18,7 @@ const crypto_1 = __importDefault(require("crypto"));
 const ids_1 = require("../lib/ids");
 const email_service_1 = require("../lib/email.service");
 const prisma_1 = __importDefault(require("../lib/prisma"));
+const business_1 = require("../lib/business");
 const password_validator_1 = require("../lib/password.validator");
 const base_url = process.env.BASE_URL;
 const getDriverRatingStats = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
@@ -704,7 +705,6 @@ const confirmEmailChange = (req, res) => __awaiter(void 0, void 0, void 0, funct
 });
 exports.confirmEmailChange = confirmEmailChange;
 const switchToBusiness = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    var _a, _b;
     try {
         const existing = yield prisma_1.default.user.findUnique({
             where: { id: req.user.id },
@@ -715,24 +715,19 @@ const switchToBusiness = (req, res) => __awaiter(void 0, void 0, void 0, functio
         // Only customer accounts can change mode (drivers/admins must not become BUSINESS).
         if (existing.role !== "INDIVIDUAL" && existing.role !== "BUSINESS")
             return res.status(403).json({ message: "Only customer accounts can switch mode" });
+        const membership = yield (0, business_1.staffMembershipOf)(req.user.id);
+        if (membership)
+            return res.status(409).json({ message: (0, business_1.staffCantOwnMessage)(membership.business.companyName) });
+        // Business details must be on file first. Once filled they're kept, so
+        // switching back and forth never asks again.
+        if (!(0, business_1.isBusinessProfileComplete)(existing.businessProfile))
+            return res.status(409).json({
+                code: "BUSINESS_DETAILS_REQUIRED",
+                message: "Add your business details to switch to Business Mode.",
+            });
         const user = yield prisma_1.default.user.update({
             where: { id: req.user.id },
-            data: {
-                role: "BUSINESS",
-                businessProfile: existing.businessProfile
-                    ? undefined
-                    : {
-                        create: {
-                            companyName: existing.name,
-                            companyEmail: existing.email,
-                            companyAddress: "",
-                            companyPhone: (_a = existing.phone) !== null && _a !== void 0 ? _a : "",
-                            adminName: existing.name,
-                            adminEmail: existing.email,
-                            adminPhone: (_b = existing.phone) !== null && _b !== void 0 ? _b : "",
-                        },
-                    },
-            },
+            data: { role: "BUSINESS" },
             select: {
                 id: true,
                 email: true,

@@ -1,0 +1,25 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const auth_middleware_1 = require("../middlewares/auth.middleware");
+const rateLimiter_1 = require("../middlewares/rateLimiter");
+const business_controller_1 = require("../controllers/business.controller");
+const router = (0, express_1.Router)();
+router.use(auth_middleware_1.authenticate);
+router.get("/me", business_controller_1.getMyBusiness);
+router.get("/invitations", business_controller_1.getMyInvitations);
+router.post("/invitations/:id/accept", business_controller_1.acceptInvitation);
+router.post("/invitations/:id/decline", business_controller_1.declineInvitation);
+router.post("/join", rateLimiter_1.verifyCodeLimiter, business_controller_1.joinBusiness); // rate-limited against code guessing
+router.post("/leave", business_controller_1.leaveBusiness);
+router.get("/members", business_controller_1.listMembers);
+router.post("/members", business_controller_1.inviteMember);
+router.patch("/members/:id", business_controller_1.updateMember);
+router.delete("/members/:id", business_controller_1.removeMember);
+router.post("/members/:id/resend", business_controller_1.resendInvite);
+router.get("/schedules", business_controller_1.listSchedules);
+router.get("/schedules/:id", business_controller_1.getScheduleReport);
+router.get("/reports", business_controller_1.getReports);
+router.get("/usage", business_controller_1.getUsage);
+router.get("/invoices", business_controller_1.getInvoices);
+exports.default = router;

@@ -444,7 +444,7 @@ export const arriveAtPickup = async (req: AuthRequest, res: Response) => {
 
     const updated = await prisma.booking.update({
       where: { id: bookingId },
-      data: { status: "ARRIVED" },
+      data: { status: "ARRIVED", arrivedAt: new Date() },
       include: {
         driver: {
           select: {
@@ -519,7 +519,7 @@ export const startTrip = async (req: AuthRequest, res: Response) => {
 
     const updated = await prisma.booking.update({
       where: { id: bookingId },
-      data: { status: "IN_PROGRESS" },
+      data: { status: "IN_PROGRESS", startedAt: new Date() },
       include: {
         driver: {
           select: {
@@ -782,7 +782,7 @@ export const endTrip = async (req: AuthRequest, res: Response) => {
 
     const updated = await prisma.booking.update({
       where: { id: bookingId },
-      data: { status: "COMPLETED" },
+      data: { status: "COMPLETED", completedAt: new Date() },
       include: {
         driver: {
           select: {

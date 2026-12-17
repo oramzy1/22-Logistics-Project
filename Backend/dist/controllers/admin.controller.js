@@ -12,7 +12,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getPublicAddOns = exports.deleteAddOn = exports.updateAddOn = exports.createAddOn = exports.getAdminAddOns = exports.assignPromoToUsers = exports.getAuditLog = exports.recordPromoUsage = exports.validatePromoCode = exports.deletePromo = exports.togglePromo = exports.getAllPromos = exports.createPromo = exports.deleteInterstateRateHandler = exports.upsertInterstateRateHandler = exports.getPublicInterstateRates = exports.getPublicPrices = exports.updateSettings = exports.getSettings = exports.getAllDrivers = exports.adminCancelBooking = exports.getAllBookings = exports.adminDeleteUser = exports.setUserActiveStatus = exports.updateUserRole = exports.getUserById = exports.getAllUsers = exports.getChartData = exports.getDashboardStats = exports.adminLogin = void 0;
+exports.getPublicAddOns = exports.deleteAddOn = exports.updateAddOn = exports.createAddOn = exports.getAdminAddOns = exports.assignPromoToUsers = exports.getAuditLog = exports.recordPromoUsage = exports.validatePromoCode = exports.deletePromo = exports.togglePromo = exports.getAllPromos = exports.createPromo = exports.deleteInterstateRateHandler = exports.upsertInterstateRateHandler = exports.setServiceAreaHandler = exports.getPublicServiceAreas = exports.getPublicInterstateRates = exports.getPublicPrices = exports.updateSettings = exports.getSettings = exports.getAllDrivers = exports.adminCancelBooking = exports.getAllBookings = exports.adminDeleteUser = exports.setUserActiveStatus = exports.updateUserRole = exports.getUserById = exports.getAllUsers = exports.getChartData = exports.getDashboardStats = exports.adminLogin = void 0;
 const bcryptjs_1 = __importDefault(require("bcryptjs"));
 const client_1 = require("@prisma/client");
 const enums_1 = require("../lib/enums");
@@ -23,6 +23,7 @@ const notifications_1 = require("../lib/notifications");
 const email_service_1 = require("../lib/email.service");
 const redis_1 = require("../lib/redis");
 const promo_1 = require("../lib/promo");
+const serviceAreas_1 = require("../lib/serviceAreas");
 const interstateRates_1 = require("../lib/interstateRates");
 // import { Prisma } from "@prisma/client";
 // ── Helper: write audit log ─────────────────────────────────────
@@ -511,6 +512,8 @@ const getAllBookings = (req, res) => __awaiter(void 0, void 0, void 0, function*
                     customer: {
                         select: { name: true, email: true, role: true, avatarUrl: true },
                     },
+                    business: { select: { companyName: true } },
+                    member: { select: { name: true, role: true } },
                     driver: {
                         select: {
                             name: true,
@@ -625,7 +628,7 @@ const getSettings = (req, res) => __awaiter(void 0, void 0, void 0, function* ()
             return res.json(cached);
         const settings = (yield prisma_1.default.appSettings.findMany({
             orderBy: { key: "asc" },
-        })).filter((s) => !(0, interstateRates_1.isInterstateSettingKey)(s.key)); // managed via /interstate-rates
+        })).filter((s) => !(0, interstateRates_1.isInterstateSettingKey)(s.key) && !(0, serviceAreas_1.isServiceAreaSettingKey)(s.key)); // managed via their own endpoints
         yield (0, redis_1.cacheSet)("admin:settings", settings, 60);
         res.json(settings);
     }
@@ -641,8 +644,7 @@ const updateSettings = (req, res) => __awaiter(void 0, void 0, void 0, function*
             return res.status(400).json({ message: "settings must be an array" });
         const PRICE_KEY = /^(price_|ext_price_|fuel_)/; // all numeric, >= 0
         const bad = updates.filter((u) => !u.key || (0, interstateRates_1.isInterstateSettingKey)(u.key) ||
-            (u.key.startsWith("route_blocked:") && !/^route_blocked:(lga|state):.+/.test(u.key)) ||
-            (u.key.startsWith("route_blocked:") && u.value !== "0" && u.value !== "1") || (PRICE_KEY.test(u.key) && !(Number.isFinite(parseFloat(u.value)) && parseFloat(u.value) >= 0)));
+            (0, serviceAreas_1.isServiceAreaSettingKey)(u.key) || (PRICE_KEY.test(u.key) && !(Number.isFinite(parseFloat(u.value)) && parseFloat(u.value) >= 0)));
         if (bad.length)
             return res.status(400).json({ message: `Invalid value for: ${bad.map((b) => b.key).join(", ")}` });
         const results = yield Promise.all(updates.map(({ key, value }) => prisma_1.default.appSettings.upsert({
@@ -674,7 +676,7 @@ const getPublicPrices = (req, res) => __awaiter(void 0, void 0, void 0, function
         });
         const prices = {};
         for (const s of settings)
-            if (!(0, interstateRates_1.isInterstateSettingKey)(s.key))
+            if (!(0, interstateRates_1.isInterstateSettingKey)(s.key) && !(0, serviceAreas_1.isServiceAreaSettingKey)(s.key))
                 prices[s.key] = parseFloat(s.value);
         yield (0, redis_1.cacheSet)("public:prices", prices, 300);
         res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
@@ -696,8 +698,37 @@ const getPublicInterstateRates = (_req, res) => __awaiter(void 0, void 0, void 0
     }
 });
 exports.getPublicInterstateRates = getPublicInterstateRates;
+// ── SERVICE AREAS (blocked states / LGAs) ──────────────────────
+const getPublicServiceAreas = (_req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    try {
+        const states = (yield (0, interstateRates_1.getInterstateRates)()).map((r) => r.state);
+        res.set("Cache-Control", "public, max-age=60");
+        res.json(yield (0, serviceAreas_1.getServiceAreas)(states));
+    }
+    catch (error) {
+        res.status(500).json({ message: "Server error", error });
+    }
+});
+exports.getPublicServiceAreas = getPublicServiceAreas;
+const setServiceAreaHandler = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a;
+    try {
+        const states = (yield (0, interstateRates_1.getInterstateRates)()).map((r) => r.state);
+        const result = yield (0, serviceAreas_1.setAreaBlocked)((_a = req.body) !== null && _a !== void 0 ? _a : {}, states, req.user.id);
+        yield audit(req.user.id, result.blocked ? "BLOCK_SERVICE_AREA" : "UNBLOCK_SERVICE_AREA", "SETTINGS", undefined, result);
+        (0, socket_1.getIO)().emit("prices:updated");
+        res.json({ message: result.blocked ? "Area blocked" : "Area re-opened", area: result });
+    }
+    catch (error) {
+        if (error instanceof serviceAreas_1.ServiceAreaError)
+            return res.status(400).json({ message: error.message });
+        res.status(500).json({ message: "Server error", error });
+    }
+});
+exports.setServiceAreaHandler = setServiceAreaHandler;
 const ratesChanged = () => __awaiter(void 0, void 0, void 0, function* () {
     yield (0, redis_1.cacheDel)("public:prices");
+    yield (0, serviceAreas_1.clearServiceAreaCache)(); // the destination list follows the rate table
     (0, socket_1.getIO)().emit("prices:updated");
 });
 const upsertInterstateRateHandler = (req, res) => __awaiter(void 0, void 0, void 0, function* () {

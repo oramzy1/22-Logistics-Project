@@ -20,6 +20,7 @@ const jwt_1 = require("../lib/jwt");
 const appleAuth_1 = require("../lib/appleAuth");
 const email_service_1 = require("../lib/email.service");
 const prisma_1 = __importDefault(require("../lib/prisma"));
+const business_1 = require("../lib/business");
 const email_service_2 = require("../lib/email.service");
 const google_auth_library_1 = require("google-auth-library");
 const password_validator_1 = require("../lib/password.validator");
@@ -538,51 +539,55 @@ const appleAuth = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     }
 });
 exports.appleAuth = appleAuth;
+// Business details. Used at business sign-up and when an Individual switches
+// to Business Mode for the first time; the details are kept afterwards.
 const completeBusiness = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    var _a, _b;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l;
     try {
-        const { companyName, companyEmail, companyAddress, companyPhone, department, adminPhone, scheduleType, cacNumber, } = req.body;
-        // Check they don't already have a business profile
-        const existing = yield prisma_1.default.businessProfile.findUnique({
-            where: { userId: req.user.id },
-        });
-        if (existing) {
-            return res
-                .status(400)
-                .json({ message: "Business profile already exists" });
-        }
+        const text = (v, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+        const companyName = text((_a = req.body) === null || _a === void 0 ? void 0 : _a.companyName, 120);
+        const companyEmail = text((_b = req.body) === null || _b === void 0 ? void 0 : _b.companyEmail, 160).toLowerCase();
+        const companyAddress = text((_c = req.body) === null || _c === void 0 ? void 0 : _c.companyAddress, 300);
+        const companyPhone = text((_d = req.body) === null || _d === void 0 ? void 0 : _d.companyPhone, 30);
+        const department = text((_e = req.body) === null || _e === void 0 ? void 0 : _e.department, 60);
+        const adminPhone = text((_f = req.body) === null || _f === void 0 ? void 0 : _f.adminPhone, 30);
+        const scheduleType = ((_g = req.body) === null || _g === void 0 ? void 0 : _g.scheduleType) === "self" ? "self" : "others";
+        const cacNumber = text((_h = req.body) === null || _h === void 0 ? void 0 : _h.cacNumber, 40);
+        if (!companyName || !companyEmail || !companyAddress || !companyPhone)
+            return res.status(400).json({ message: "Company name, email, address and phone are required." });
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(companyEmail))
+            return res.status(400).json({ message: "Enter a valid company email." });
         const authUser = yield prisma_1.default.user.findUnique({
             where: { id: req.user.id },
-            select: { name: true, email: true },
+            select: { name: true, email: true, role: true, phone: true, businessProfile: true },
         });
         if (!authUser)
             return res.status(404).json({ message: "User not found" });
+        if (authUser.role !== "INDIVIDUAL" && authUser.role !== "BUSINESS")
+            return res.status(403).json({ message: "Only customer accounts can have a business profile." });
+        const membership = yield (0, business_1.staffMembershipOf)(req.user.id);
+        if (membership)
+            return res.status(409).json({ message: (0, business_1.staffCantOwnMessage)(membership.business.companyName) });
+        const existing = authUser.businessProfile;
+        if ((0, business_1.isBusinessProfileComplete)(existing))
+            return res.status(409).json({ message: "Business details are already on file. Switch to Business Mode from your account." });
+        const details = Object.assign({ companyName,
+            companyEmail,
+            companyAddress,
+            companyPhone, adminName: authUser.name, adminEmail: authUser.email, department, adminPhone: adminPhone || authUser.phone || "", scheduleType, cacNumber: cacNumber || null }, (((_j = req.file) === null || _j === void 0 ? void 0 : _j.path) ? { logoUrl: req.file.path } : {}));
         yield prisma_1.default.user.update({
             where: { id: req.user.id },
-            data: {
-                role: "BUSINESS",
-                phone: adminPhone,
-                businessProfile: {
-                    create: {
-                        companyName,
-                        companyEmail,
-                        companyAddress,
-                        companyPhone,
-                        adminName: authUser.name,
-                        adminEmail: authUser.email,
-                        department: department !== null && department !== void 0 ? department : "",
-                        adminPhone,
-                        scheduleType: scheduleType || "others",
-                        cacNumber: cacNumber || null,
-                        logoUrl: (_b = (_a = req.file) === null || _a === void 0 ? void 0 : _a.path) !== null && _b !== void 0 ? _b : null,
-                    },
-                },
-            },
+            data: Object.assign(Object.assign({ role: "BUSINESS" }, (adminPhone ? { phone: adminPhone } : {})), { 
+                // Older quick-switch accounts have a placeholder profile: complete it.
+                businessProfile: existing
+                    ? { update: details }
+                    : { create: Object.assign(Object.assign({}, details), { logoUrl: (_l = (_k = req.file) === null || _k === void 0 ? void 0 : _k.path) !== null && _l !== void 0 ? _l : null }) } }),
         });
         res.json({ message: "Business profile completed" });
     }
     catch (error) {
-        res.status(500).json({ message: "Server error", error });
+        console.error("completeBusiness error:", error instanceof Error ? error.message : error);
+        res.status(500).json({ message: "Server error" });
     }
 });
 exports.completeBusiness = completeBusiness;

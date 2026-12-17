@@ -17,6 +17,13 @@ export default function ScreensLayout() {
       <Stack.Screen name="support-tickets" />
       <Stack.Screen name="support-chat" />
       <Stack.Screen name="legal" />
+      <Stack.Screen name="business-join" />
+      <Stack.Screen name="business-team" />
+      <Stack.Screen name="business-schedules" />
+      <Stack.Screen name="business-schedule-report" />
+      <Stack.Screen name="business-usage" />
+      <Stack.Screen name="business-reports" />
+      <Stack.Screen name="business-invoices" />
     </Stack>
   );
 }

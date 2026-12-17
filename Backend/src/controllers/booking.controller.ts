@@ -1,6 +1,7 @@
 // backend/src/controllers/booking.controller.ts
 
 import crypto from "crypto";
+import { Prisma } from "@prisma/client";
 import { Response } from "express";
 import { createNotification, notifyAdmins } from "../lib/notifications";
 import {
@@ -28,6 +29,7 @@ import {
 } from "../lib/locationFees";
 import { getInterstateRateMap } from "../lib/interstateRates";
 import { assertServiceable, getBlockedAreas, ServiceAreaError } from "../lib/serviceAreas";
+import { getBusinessContext, isBusinessProfileComplete, memberSpendThisMonth } from "../lib/business";
 
 
 const OPERATING_START_HOUR = 7;
@@ -75,6 +77,7 @@ export const createBooking = async (req: AuthRequest, res: Response) => {
       pickupLGA,
       dropoffLGA,
       interstateState,
+      interstateLGA,
        addOnKeys, fueling, customExtra, airportService,
        multiDayTripType, expectedDropoffAt, promoCode,
        multiDayCount,
@@ -90,7 +93,9 @@ export const createBooking = async (req: AuthRequest, res: Response) => {
     });
     if (!customer) return res.status(404).json({ message: "User not found" });
 
-    const rideType = customer.role === "BUSINESS" ? "BUSINESS" : "INDIVIDUAL";
+    // Company owner or an active staff member: this is a company schedule.
+    const business = await getBusinessContext(customerId);
+    const rideType = customer.role === "BUSINESS" || business ? "BUSINESS" : "INDIVIDUAL";
     const pickupAt = new Date(scheduledAt);
 const minPickupAt = new Date(Date.now() + ADVANCE_BOOKING_HOURS * 60 * 60 * 1000);
 
@@ -191,7 +196,10 @@ if (rideHours) {
 
     // Destinations switched off in the admin dashboard can't be booked.
     try {
-      assertServiceable(await getBlockedAreas(), location);
+      assertServiceable(await getBlockedAreas(), {
+        ...location,
+        interstateLGA: typeof interstateLGA === "string" ? interstateLGA : null,
+      });
     } catch (e) {
       if (e instanceof ServiceAreaError) return res.status(400).json({ message: e.message });
       throw e;
@@ -201,6 +209,7 @@ if (rideHours) {
     const items = combined.items;
     let preDiscountTotal = combined.total;
     let fuelAddOnAmount = price.fuelAddOnAmount;
+    let fuelLitres = price.fuelLitres;
     const addOnLabels = [...price.labels];
 
     // Multi-day fuel = 2 × admin one-way litres (there and back) + daily
@@ -224,6 +233,7 @@ if (rideHours) {
           });
           preDiscountTotal += q.amount;
           fuelAddOnAmount = q.amount;
+          fuelLitres = q.litres;
           addOnLabels.push(label);
         } else if (!mandatory) {
           return res.status(400).json({ message: "Fueling isn't available for this destination yet. Please untick it." });
@@ -248,6 +258,17 @@ if (rideHours) {
     // The server total is what gets charged; the app shows it on the
     // confirmation screen before payment. A differing client total is only logged.
     const finalAmount = preDiscountTotal - discountAmount;
+
+    // Staff monthly spending limit set by the company.
+    if (business?.memberId && business.monthlyLimit != null) {
+      const spent = await memberSpendThisMonth(business.memberId);
+      if (spent + finalAmount > business.monthlyLimit) {
+        const left = Math.max(0, business.monthlyLimit - spent);
+        return res.status(403).json({
+          message: `This schedule (₦${finalAmount.toLocaleString("en-NG")}) is above your remaining company allowance for this month (₦${left.toLocaleString("en-NG")}). Please contact your company administrator.`,
+        });
+      }
+    }
     if (clientTotal != null && Math.round(Number(clientTotal)) !== Math.round(finalAmount)) {
       console.warn(
         `Booking price differs from app (customer ${customerId}): app ₦${clientTotal}, server ₦${finalAmount}`,
@@ -312,6 +333,10 @@ if (rideHours) {
         addOns: addOnLabels,
         rideType,
         fuelAddOnAmount,
+        fuelLitres,
+        businessId: business?.businessId ?? null,
+        memberId: business?.memberId ?? null,
+        department: business?.department ?? null,
         airportService: packageType === "Airport Schedule" ? airportService : null,
         multiDayTripType: multiDayTripType ?? null,
         expectedDropoffAt: expectedDropoffAt ? new Date(expectedDropoffAt) : null,
@@ -358,9 +383,25 @@ if (rideHours) {
 export const getBookings = async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.user!.id;
+    // Business owners keep two records: Business Mode shows business trips,
+    // Individual Mode shows personal ones. Trips under way always show, so
+    // switching mode mid-trip never hides the ride being tracked.
+    const me = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true, businessProfile: { select: { companyName: true, companyEmail: true, companyAddress: true, companyPhone: true } } },
+    });
+    const modeFilter: Prisma.BookingWhereInput = isBusinessProfileComplete(me?.businessProfile)
+      ? {
+          OR: [
+            { rideType: me?.role === "BUSINESS" ? "BUSINESS" : "INDIVIDUAL" },
+            { status: { in: ["AWAITING_DRIVER", "ACCEPTED", "ARRIVED", "IN_PROGRESS"] } },
+          ],
+        }
+      : {};
     const bookings = await prisma.booking.findMany({
       where: {
         customerId: userId,
+        ...modeFilter,
         NOT: {
           AND: [
             { paymentStatus: "UNPAID" },
@@ -707,7 +748,7 @@ export const endTrip = async (req: AuthRequest, res: Response) => {
 
     const updated = await prisma.booking.update({
       where: { id },
-      data: { status: "COMPLETED"},
+      data: { status: "COMPLETED", completedAt: new Date() },
     });
 
     await archiveTripMessages(updated.id);

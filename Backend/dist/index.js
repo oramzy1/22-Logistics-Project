@@ -23,6 +23,7 @@ const driver_routes_1 = __importDefault(require("./routes/driver.routes"));
 const support_route_1 = __importDefault(require("./routes/support.route"));
 const admin_routes_1 = __importDefault(require("./routes/admin.routes"));
 const public_routes_1 = __importDefault(require("./routes/public.routes"));
+const business_routes_1 = __importDefault(require("./routes/business.routes"));
 const tripDelayMonitor_1 = require("./lib/tripDelayMonitor");
 const keepAlive_1 = require("./lib/keepAlive");
 const reminderSchedule_1 = require("./lib/reminderSchedule");
@@ -56,6 +57,7 @@ app.use("/api/upgrade", upgrade_routes_1.default);
 app.use("/api/support", support_route_1.default);
 app.use("/api/admin", admin_routes_1.default);
 app.use("/api/public", public_routes_1.default);
+app.use("/api/business", business_routes_1.default);
 app.get("/health", (req, res) => {
     res.json({
         status: "ok",

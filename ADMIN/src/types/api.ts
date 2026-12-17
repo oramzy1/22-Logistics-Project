@@ -79,6 +79,13 @@ export type Booking = {
 };
 
 export type AdminBooking = Booking & {
+  business?: { companyName: string } | null;
+  member?: { name: string; role: "ADMIN" | "MANAGER" | "STAFF" } | null;
+  department?: string | null;
+  arrivedAt?: string | null;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  fuelLitres?: number | null;
   customer?: { name: string; email: string; role: Role; avatarUrl: string | null; phone?: string | null } | null;
   driver?: {
     name: string;
@@ -199,6 +206,13 @@ export type Promo = {
 };
 
 export type InterstateRate = { state: string; pricePerDay: number };
+
+export type ServiceAreaState = {
+  name: string;
+  blockedReason: string | null;
+  lgas: { name: string; blockedReason: string | null; locked?: boolean }[];
+};
+export type ServiceAreas = { states: ServiceAreaState[] };
 
 export type AddOn = {
   id: string;

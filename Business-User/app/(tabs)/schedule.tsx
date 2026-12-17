@@ -54,6 +54,7 @@ import apiClient from "@/api/api";
 import { showToast } from "../utils/toast";
 import { TimeSlotPicker } from "@/src/ui/TimeSlotPicker";
 import { useInterstateRates } from "@/hooks/useInterstateRates";
+import { useServiceAreas } from "@/hooks/useServiceAreas";
 import { airportServiceLabel } from "@/src/utils/tripLabels";
 import { describeMultiDayFuel, resolveFuelQuote, resolveMultiDayFuel, type MultiDayFuelQuote } from "@/src/utils/fuel";
 
@@ -85,15 +86,16 @@ export default function ScheduleTabScreen() {
   const [extrasEnabled, setExtrasEnabled] = useState(true);
   const { prices } = usePrices();
   const interstateRates = useInterstateRates();
-  // Places switched off in Admin → Service Areas (greyed out; the server also refuses them).
-  const blockedNames = (kind: "lga" | "state") => {
-    const prefix = `route_blocked:${kind}:`;
-    return Object.entries(prices as Record<string, number>)
-      .filter(([k, v]) => k.startsWith(prefix) && v === 1)
-      .map(([k]) => k.slice(prefix.length));
-  };
-  const blockedLGAs = blockedNames("lga").filter((l) => !PH_LGAS.includes(l));
-  const blockedStates = blockedNames("state");
+  // Places switched off in Admin → Service Areas, with the admin's reason
+  // (greyed out; tapping shows why; the server refuses them too).
+  const serviceAreas = useServiceAreas();
+  const riversBlocked = useMemo(() => {
+    const map: Record<string, string> = {};
+    const rivers = serviceAreas.areas.find((a) => a.name === "Rivers");
+    if (rivers?.blockedReason) RIVERS_LGAS.forEach((l) => { if (!PH_LGAS.includes(l)) map[l] = rivers.blockedReason!; });
+    rivers?.lgas.forEach((l) => { if (l.blockedReason && !PH_LGAS.includes(l.name)) map[l.name] = l.blockedReason; });
+    return map;
+  }, [serviceAreas.areas]);
   const { isBusiness } = useAuth();
   // const [pickupLocation, setPickupLocation] = useState("");
   // const [dropoffLocation, setDropoffLocation] = useState("");
@@ -105,6 +107,8 @@ export default function ScheduleTabScreen() {
     label: string;
     price: number;
   } | null>(null);
+  // LGA within the inter-state destination (some LGAs can be switched off).
+  const [interstateLGA, setInterstateLGA] = useState<string | null>(null);
   // const [extras, setExtras] = useState({
   //   babySeat: false,
   //   extraLuggage: false,
@@ -152,6 +156,7 @@ const [fieldErrors, setFieldErrors] = useState<Record<string, boolean>>({});
     ? interstateRates.find((r) => r.state === interstateLocation.label)?.pricePerDay ?? interstateLocation.price
     : 0;
   const interstateDays = isMultiSchedule ? multiDayCount : 1;
+  const destinationLGAs = serviceAreas.state(interstateLocation?.label)?.lgas ?? [];
 const showFreeTextDropoff = !!interstateLocation || isInterState;
 
   const validatePromo = async () => {
@@ -184,6 +189,7 @@ const showFreeTextDropoff = !!interstateLocation || isInterState;
   useEffect(() => {
   if (!isMultiSchedule) return;
   setInterstateLocation(null);
+  setInterstateLGA(null);
   setDropoffStreet("");
   setDropoffLGA("");
 }, [multiDayTripType, isMultiSchedule]);
@@ -194,6 +200,7 @@ const showFreeTextDropoff = !!interstateLocation || isInterState;
     setDropoffStreet("");
     setDropoffLGA("");
     setInterstateLocation(null);
+    setInterstateLGA(null);
     // setTimeSlot("");
     setPromoCode("");
     setPromoResult(null);
@@ -338,7 +345,11 @@ const validatePickupSelection = (
     .join(", ");
 
   const dropoffLocation = interstateLocation
-    ? [dropoffStreet.trim(), `${interstateLocation.label} State`]
+    ? [
+        dropoffStreet.trim(),
+        interstateLGA && `${interstateLGA} LGA`,
+        /^FCT/.test(interstateLocation.label) ? interstateLocation.label : `${interstateLocation.label} State`,
+      ]
         .filter(Boolean)
         .join(", ")
     : [dropoffStreet.trim(), dropoffLGA && `${dropoffLGA} LGA`, "Rivers State"]
@@ -537,12 +548,19 @@ setFieldErrors(errors);
     //   return Alert.alert("Missing Field", "Please select a time slot");
     // }
 
+    if (interstateLocation && destinationLGAs.length > 0 && !interstateLGA)
+      return Alert.alert("Missing field", `Please select the LGA in ${interstateLocation.label} you're travelling to.`);
+
     // A place may have been switched off in Admin while this screen was open.
-    const unavailablePlace =
-      (interstateLocation && blockedStates.includes(interstateLocation.label) && interstateLocation.label) ||
-      [pickupLGA, interstateLocation ? "" : dropoffLGA].find((l) => l && blockedLGAs.includes(l));
-    if (unavailablePlace) {
-      return Alert.alert("Not available yet", `We don't currently operate in ${unavailablePlace}. Please choose another location.`);
+    const closed: [string, string | null][] = [
+      [interstateLocation?.label ?? "", serviceAreas.stateReason(interstateLocation?.label)],
+      [interstateLGA ?? "", interstateLocation ? serviceAreas.lgaReason(interstateLocation.label, interstateLGA) : null],
+      [pickupLGA, riversBlocked[pickupLGA] ?? null],
+      [interstateLocation ? "" : dropoffLGA, interstateLocation ? null : riversBlocked[dropoffLGA] ?? null],
+    ];
+    const unavailable = closed.find(([place, reason]) => place && reason);
+    if (unavailable) {
+      return Alert.alert(`${unavailable[0]} is not available yet`, unavailable[1]!);
     }
     if (askTripDirection && !tripDirection) {
       return Alert.alert("Missing field", "Please choose whether this is a one-way or round trip.");
@@ -642,6 +660,7 @@ expectedDropoffAt: expectedDropoff?.toISOString(),
         pickupLGA: pickupLGA || undefined,
         dropoffLGA: interstateLocation ? undefined : dropoffLGA || undefined,
         interstateState: interstateLocation?.label,
+        interstateLGA: interstateLocation ? interstateLGA ?? undefined : undefined,
         outsidePH:
           !!interstateLocation ||
           (!!pickupLGA && !PH_LGAS.includes(pickupLGA)) ||
@@ -898,13 +917,42 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
                 onSelect={(state: string | null) => {
                   const rate = interstateRates.find((r) => r.state === state);
                   setInterstateLocation(rate ? { label: rate.state, price: rate.pricePerDay } : null);
+                  setInterstateLGA(null);
                 }}
-                options={interstateRates.map((r) =>
-                  blockedStates.includes(r.state)
-                    ? { label: r.state, value: r.state, disabled: true, disabledNote: "Not available yet" }
-                    : { label: `${r.state} — ${naira(r.pricePerDay)}/day`, value: r.state },
-                )}
+                options={interstateRates.map((r) => {
+                  const reason = serviceAreas.stateReason(r.state);
+                  return reason
+                    ? {
+                        label: r.state,
+                        value: r.state,
+                        disabled: true,
+                        disabledNote: "Not available yet",
+                        disabledTitle: `${r.state} is not available yet`,
+                        disabledReason: reason,
+                      }
+                    : { label: `${r.state} — ${naira(r.pricePerDay)}/day`, value: r.state };
+                })}
               />
+              {interstateLocation && destinationLGAs.length > 0 && (
+                <DropdownInput
+                  label={`Destination LGA (${interstateLocation.label})`}
+                  placeholder="Select the LGA you're travelling to"
+                  value={interstateLGA}
+                  onSelect={(lga: string | null) => setInterstateLGA(lga)}
+                  options={destinationLGAs.map((l) =>
+                    l.blockedReason
+                      ? {
+                          label: l.name,
+                          value: l.name,
+                          disabled: true,
+                          disabledNote: "Not available yet",
+                          disabledTitle: `${l.name} is not available yet`,
+                          disabledReason: l.blockedReason,
+                        }
+                      : { label: l.name, value: l.name },
+                  )}
+                />
+              )}
               <InfoBanner
                 variant="info"
                 text={
@@ -995,7 +1043,7 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
   lga={pickupLGA}
   options={isMultiSchedule ? RIVERS_LGAS : STANDARD_SERVICE_LGAS}
   onStreetChange={setPickupStreet}
-  unavailable={blockedLGAs}
+  unavailable={riversBlocked}
   onLGASelect={(lga) => handleLGASelect("pickup", lga)}
 />
 
@@ -1022,7 +1070,7 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
   lga={dropoffLGA}
   options={isMultiSchedule ? RIVERS_LGAS : STANDARD_SERVICE_LGAS}
   onStreetChange={setDropoffStreet}
-  unavailable={blockedLGAs}
+  unavailable={riversBlocked}
   onLGASelect={(lga) => handleLGASelect("dropoff", lga)}
 />
           )}

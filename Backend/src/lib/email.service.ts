@@ -586,3 +586,74 @@ export const sendExtensionEmail = async (
     `,
   );
 };
+
+// Store links for staff invites. Set APP_STORE_URL once the iOS app is live.
+const PLAY_STORE_URL =
+  process.env.PLAY_STORE_URL ??
+  "https://play.google.com/store/apps/details?id=com.vendoramarketplace.logistics";
+const APP_STORE_URL = process.env.APP_STORE_URL ?? "";
+
+const MEMBER_ROLE_TEXT: Record<string, string> = {
+  ADMIN: "Company Administrator (manage staff, view all company schedules, reports and invoices)",
+  MANAGER: "Manager (schedule rides and view your department's schedules and reports)",
+  STAFF: "Staff (schedule rides for company business)",
+};
+
+export const sendBusinessInviteEmail = async (
+  email: string,
+  d: {
+    name: string;
+    companyName: string;
+    inviterName: string;
+    role: string;
+    department?: string | null;
+    code: string;
+    expiresAt: Date;
+  },
+) => {
+  const btn = (href: string, label: string) =>
+    `<a href="${escapeHtml(href)}" style="display:inline-block;margin:6px;padding:12px 20px;background:#0B1B2B;color:#E4C77B;text-decoration:none;border-radius:10px;font-weight:700">${label}</a>`;
+  sendEmail(
+    email,
+    `${d.companyName} invited you to 22Logistics`,
+    `
+    <div style="font-family:sans-serif;max-width:480px;margin:auto;padding:32px;border:1px solid #eee;border-radius:16px">
+      ${emailHeader()}
+      <h2 style="color:#0B1B2B;margin-bottom:8px">Hi ${escapeHtml(d.name)},</h2>
+      <p style="color:#374151;line-height:1.6">
+        <strong>${escapeHtml(d.inviterName)}</strong> has invited you to schedule rides on behalf of
+        <strong>${escapeHtml(d.companyName)}</strong> on 22Logistics.
+      </p>
+      <p style="color:#374151;line-height:1.6;margin:0">
+        Role: <strong>${escapeHtml(MEMBER_ROLE_TEXT[d.role] ?? d.role)}</strong>
+        ${d.department ? `<br/>Department: <strong>${escapeHtml(d.department)}</strong>` : ""}
+      </p>
+      <div style="background:#F9F6F0;border-radius:12px;padding:20px;margin:24px 0;border-left:4px solid #E4C77B">
+        <p style="color:#0B1B2B;font-weight:600;margin:0 0 8px">How to join</p>
+        <ol style="color:#374151;font-size:14px;line-height:1.7;margin:0;padding-left:18px">
+          <li>Download the 22Logistics app.</li>
+          <li>Sign up or log in with <strong>${escapeHtml(email)}</strong> (this email address).</li>
+          <li>Go to <strong>Account → Join a Company</strong> and enter your invitation code.</li>
+        </ol>
+        <p style="color:#6B7280;font-size:13px;margin:10px 0 0">
+          Already use 22Logistics with this email? The invitation is waiting in the app under
+          <strong>Account → Join a Company</strong>; tap Accept, no code needed.
+        </p>
+      </div>
+      <div style="text-align:center">
+        ${btn(PLAY_STORE_URL, "Get it on Google Play")}
+        ${APP_STORE_URL ? btn(APP_STORE_URL, "Download on the App Store") : ""}
+      </div>
+      <p style="color:#374151;text-align:center;margin:24px 0 4px">Your invitation code</p>
+      <div style="font-size:32px;font-weight:800;letter-spacing:6px;color:#E4C77B;text-align:center;padding:8px 0 16px">
+        ${escapeHtml(d.code)}
+      </div>
+      <p style="color:#9CA3AF;font-size:13px;text-align:center">
+        The code works only with this email address and expires on
+        ${d.expiresAt.toLocaleDateString("en-NG", { day: "numeric", month: "long", year: "numeric" })}.
+        If you weren't expecting this, you can ignore this email.
+      </p>
+    </div>
+    `,
+  );
+};

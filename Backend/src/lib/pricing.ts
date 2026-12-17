@@ -84,6 +84,7 @@ export async function computeBookingPrice(i: {
     base, basePerDay, days, addOnsTotal, fuel, customPrice, items,
     subtotal: base + addOnsTotal + fuel + customPrice,
     fuelAddOnAmount: includeFuel ? fuel : null,
+    fuelLitres: includeFuel ? fuelQuote?.litres ?? null : null,
     labels: [
       ...catalog.map((a) => a.label),
       includeFuel ? fuelLabel : null,

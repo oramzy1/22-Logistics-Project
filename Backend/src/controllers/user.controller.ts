@@ -7,6 +7,7 @@ import {
   sendVerificationEmail,
 } from "../lib/email.service";
 import prisma from "../lib/prisma";
+import { isBusinessProfileComplete, staffCantOwnMessage, staffMembershipOf } from "../lib/business";
 import { AuthRequest } from "../middlewares/auth.middleware";
 import { validatePassword } from "../lib/password.validator";
 
@@ -777,25 +778,20 @@ export const switchToBusiness = async (req: AuthRequest, res: Response) => {
     // Only customer accounts can change mode (drivers/admins must not become BUSINESS).
     if (existing.role !== "INDIVIDUAL" && existing.role !== "BUSINESS")
       return res.status(403).json({ message: "Only customer accounts can switch mode" });
+    const membership = await staffMembershipOf(req.user!.id);
+    if (membership) return res.status(409).json({ message: staffCantOwnMessage(membership.business.companyName) });
+
+    // Business details must be on file first. Once filled they're kept, so
+    // switching back and forth never asks again.
+    if (!isBusinessProfileComplete(existing.businessProfile))
+      return res.status(409).json({
+        code: "BUSINESS_DETAILS_REQUIRED",
+        message: "Add your business details to switch to Business Mode.",
+      });
 
     const user = await prisma.user.update({
       where: { id: req.user!.id },
-      data: {
-        role: "BUSINESS",
-        businessProfile: existing.businessProfile
-          ? undefined
-          : {
-              create: {
-                companyName: existing.name,
-                companyEmail: existing.email,
-                companyAddress: "",
-                companyPhone: existing.phone ?? "",
-                adminName: existing.name,
-                adminEmail: existing.email,
-                adminPhone: existing.phone ?? "",
-              },
-            },
-      },
+      data: { role: "BUSINESS" },
       select: {
         id: true,
         email: true,

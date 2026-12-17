@@ -14,6 +14,8 @@ import {
   updateSettings,
   getPublicPrices,
   getPublicInterstateRates,
+  getPublicServiceAreas,
+  setServiceAreaHandler,
   upsertInterstateRateHandler,
   deleteInterstateRateHandler,
   createPromo,
@@ -46,6 +48,7 @@ router.post("/auth/login", loginLimiter, adminLogin);
 router.get("/public/prices", getPublicPrices);
 router.get("/public/addons", getPublicAddOns);
 router.get("/public/interstate-rates", getPublicInterstateRates);
+router.get("/public/service-areas", getPublicServiceAreas);
 
 // All routes below require admin JWT
 router.use(authenticate, authorize(["ADMIN"]));
@@ -78,6 +81,7 @@ router.patch("/settings", updateSettings);
 router.get("/interstate-rates", getPublicInterstateRates);
 router.put("/interstate-rates", upsertInterstateRateHandler);
 router.delete("/interstate-rates/:state", deleteInterstateRateHandler);
+router.put("/service-areas", setServiceAreaHandler);
 
 // Promos
 router.post("/promos", createPromo);

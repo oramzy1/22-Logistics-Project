@@ -42,6 +42,7 @@ const ids_1 = require("../lib/ids");
 const locationFees_1 = require("../lib/locationFees");
 const interstateRates_1 = require("../lib/interstateRates");
 const serviceAreas_1 = require("../lib/serviceAreas");
+const business_1 = require("../lib/business");
 const OPERATING_START_HOUR = 7;
 const OPERATING_END_HOUR = 22;
 const ADVANCE_BOOKING_HOURS = 2;
@@ -71,7 +72,7 @@ const archiveTripMessages = (bookingId) => __awaiter(void 0, void 0, void 0, fun
 exports.archiveTripMessages = archiveTripMessages;
 const createBooking = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     try {
-        const { pickupAddress, dropoffAddress, pickupLat, pickupLng, dropoffLat, dropoffLng, scheduledAt, packageType, duration, notes, totalAmount: clientTotal, pickupDate, pickupTime, pickupLGA, dropoffLGA, interstateState, addOnKeys, fueling, customExtra, airportService, multiDayTripType, expectedDropoffAt, promoCode, multiDayCount, tripDirection, addOns: legacyAddOns, } = req.body;
+        const { pickupAddress, dropoffAddress, pickupLat, pickupLng, dropoffLat, dropoffLng, scheduledAt, packageType, duration, notes, totalAmount: clientTotal, pickupDate, pickupTime, pickupLGA, dropoffLGA, interstateState, interstateLGA, addOnKeys, fueling, customExtra, airportService, multiDayTripType, expectedDropoffAt, promoCode, multiDayCount, tripDirection, addOns: legacyAddOns, } = req.body;
         const customerId = req.user.id;
         const customer = yield prisma_1.default.user.findUnique({
             where: { id: customerId },
@@ -79,7 +80,9 @@ const createBooking = (req, res) => __awaiter(void 0, void 0, void 0, function* 
         });
         if (!customer)
             return res.status(404).json({ message: "User not found" });
-        const rideType = customer.role === "BUSINESS" ? "BUSINESS" : "INDIVIDUAL";
+        // Company owner or an active staff member: this is a company schedule.
+        const business = yield (0, business_1.getBusinessContext)(customerId);
+        const rideType = customer.role === "BUSINESS" || business ? "BUSINESS" : "INDIVIDUAL";
         const pickupAt = new Date(scheduledAt);
         const minPickupAt = new Date(Date.now() + ADVANCE_BOOKING_HOURS * 60 * 60 * 1000);
         if (Number.isNaN(pickupAt.getTime())) {
@@ -170,7 +173,7 @@ const createBooking = (req, res) => __awaiter(void 0, void 0, void 0, function* 
         }
         // Destinations switched off in the admin dashboard can't be booked.
         try {
-            (0, serviceAreas_1.assertServiceable)(yield (0, serviceAreas_1.getBlockedAreas)(), location);
+            (0, serviceAreas_1.assertServiceable)(yield (0, serviceAreas_1.getBlockedAreas)(), Object.assign(Object.assign({}, location), { interstateLGA: typeof interstateLGA === "string" ? interstateLGA : null }));
         }
         catch (e) {
             if (e instanceof serviceAreas_1.ServiceAreaError)
@@ -182,6 +185,7 @@ const createBooking = (req, res) => __awaiter(void 0, void 0, void 0, function* 
         const items = combined.items;
         let preDiscountTotal = combined.total;
         let fuelAddOnAmount = price.fuelAddOnAmount;
+        let fuelLitres = price.fuelLitres;
         const addOnLabels = [...price.labels];
         // Multi-day fuel = 2 × admin one-way litres (there and back) + daily
         // allowance × days. A 1-day intra-state ONE-WAY drop-off must include fuel
@@ -204,6 +208,7 @@ const createBooking = (req, res) => __awaiter(void 0, void 0, void 0, function* 
                     });
                     preDiscountTotal += q.amount;
                     fuelAddOnAmount = q.amount;
+                    fuelLitres = q.litres;
                     addOnLabels.push(label);
                 }
                 else if (!mandatory) {
@@ -229,6 +234,16 @@ const createBooking = (req, res) => __awaiter(void 0, void 0, void 0, function* 
         // The server total is what gets charged; the app shows it on the
         // confirmation screen before payment. A differing client total is only logged.
         const finalAmount = preDiscountTotal - discountAmount;
+        // Staff monthly spending limit set by the company.
+        if ((business === null || business === void 0 ? void 0 : business.memberId) && business.monthlyLimit != null) {
+            const spent = yield (0, business_1.memberSpendThisMonth)(business.memberId);
+            if (spent + finalAmount > business.monthlyLimit) {
+                const left = Math.max(0, business.monthlyLimit - spent);
+                return res.status(403).json({
+                    message: `This schedule (₦${finalAmount.toLocaleString("en-NG")}) is above your remaining company allowance for this month (₦${left.toLocaleString("en-NG")}). Please contact your company administrator.`,
+                });
+            }
+        }
         if (clientTotal != null && Math.round(Number(clientTotal)) !== Math.round(finalAmount)) {
             console.warn(`Booking price differs from app (customer ${customerId}): app ₦${clientTotal}, server ₦${finalAmount}`);
         }
@@ -248,41 +263,48 @@ const createBooking = (req, res) => __awaiter(void 0, void 0, void 0, function* 
         //   : [];
         // const hasFuelAddOn = safeAddOns.some((a) => a.toLowerCase().includes("fuel"));
         // const fuelAddOnAmount = hasFuelAddOn ? (FUEL_PRICES[packageType] ?? 0) : null;
-        const insertBooking = () => prisma_1.default.booking.create({
-            data: {
-                customerId,
-                pickupAddress,
-                dropoffAddress,
-                pickupLat,
-                pickupLng,
-                dropoffLat,
-                dropoffLng,
-                scheduledAt: new Date(scheduledAt), // Frontend passes full ISO Date string here
-                packageType,
-                // Multi-day trip direction is recorded in the duration text, so drivers
-                // and admins see e.g. "1 Day · One-way" without a schema change.
-                duration: duration
-                    ? `${String(duration).replace(/ · (One-way|Round trip)$/, "")}${direction && packageType === "Multi-day" ? ` · ${direction === "ONE_WAY" ? "One-way" : "Round trip"}` : ""}`
-                    : null,
-                notes,
-                totalAmount: finalAmount,
-                paymentRef,
-                status: "PENDING",
-                paymentStatus: "UNPAID",
-                trackingId,
-                pickupDate,
-                pickupTime,
-                outsidePH: location.outsidePH,
-                addOns: addOnLabels,
-                rideType,
-                fuelAddOnAmount,
-                airportService: packageType === "Airport Schedule" ? airportService : null,
-                multiDayTripType: multiDayTripType !== null && multiDayTripType !== void 0 ? multiDayTripType : null,
-                expectedDropoffAt: expectedDropoffAt ? new Date(expectedDropoffAt) : null,
-                promoCode: appliedPromo,
-                discountAmount,
-            },
-        });
+        const insertBooking = () => {
+            var _a, _b, _c;
+            return prisma_1.default.booking.create({
+                data: {
+                    customerId,
+                    pickupAddress,
+                    dropoffAddress,
+                    pickupLat,
+                    pickupLng,
+                    dropoffLat,
+                    dropoffLng,
+                    scheduledAt: new Date(scheduledAt), // Frontend passes full ISO Date string here
+                    packageType,
+                    // Multi-day trip direction is recorded in the duration text, so drivers
+                    // and admins see e.g. "1 Day · One-way" without a schema change.
+                    duration: duration
+                        ? `${String(duration).replace(/ · (One-way|Round trip)$/, "")}${direction && packageType === "Multi-day" ? ` · ${direction === "ONE_WAY" ? "One-way" : "Round trip"}` : ""}`
+                        : null,
+                    notes,
+                    totalAmount: finalAmount,
+                    paymentRef,
+                    status: "PENDING",
+                    paymentStatus: "UNPAID",
+                    trackingId,
+                    pickupDate,
+                    pickupTime,
+                    outsidePH: location.outsidePH,
+                    addOns: addOnLabels,
+                    rideType,
+                    fuelAddOnAmount,
+                    fuelLitres,
+                    businessId: (_a = business === null || business === void 0 ? void 0 : business.businessId) !== null && _a !== void 0 ? _a : null,
+                    memberId: (_b = business === null || business === void 0 ? void 0 : business.memberId) !== null && _b !== void 0 ? _b : null,
+                    department: (_c = business === null || business === void 0 ? void 0 : business.department) !== null && _c !== void 0 ? _c : null,
+                    airportService: packageType === "Airport Schedule" ? airportService : null,
+                    multiDayTripType: multiDayTripType !== null && multiDayTripType !== void 0 ? multiDayTripType : null,
+                    expectedDropoffAt: expectedDropoffAt ? new Date(expectedDropoffAt) : null,
+                    promoCode: appliedPromo,
+                    discountAmount,
+                },
+            });
+        };
         // The pre-check can race with a concurrent booking; the unique index decides.
         let booking;
         try {
@@ -323,16 +345,28 @@ exports.createBooking = createBooking;
 const getBookings = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     try {
         const userId = req.user.id;
+        // Business owners keep two records: Business Mode shows business trips,
+        // Individual Mode shows personal ones. Trips under way always show, so
+        // switching mode mid-trip never hides the ride being tracked.
+        const me = yield prisma_1.default.user.findUnique({
+            where: { id: userId },
+            select: { role: true, businessProfile: { select: { companyName: true, companyEmail: true, companyAddress: true, companyPhone: true } } },
+        });
+        const modeFilter = (0, business_1.isBusinessProfileComplete)(me === null || me === void 0 ? void 0 : me.businessProfile)
+            ? {
+                OR: [
+                    { rideType: (me === null || me === void 0 ? void 0 : me.role) === "BUSINESS" ? "BUSINESS" : "INDIVIDUAL" },
+                    { status: { in: ["AWAITING_DRIVER", "ACCEPTED", "ARRIVED", "IN_PROGRESS"] } },
+                ],
+            }
+            : {};
         const bookings = yield prisma_1.default.booking.findMany({
-            where: {
-                customerId: userId,
-                NOT: {
+            where: Object.assign(Object.assign({ customerId: userId }, modeFilter), { NOT: {
                     AND: [
                         { paymentStatus: "UNPAID" },
                         { createdAt: { lt: new Date(Date.now() - 30 * 60 * 1000) } },
                     ],
-                },
-            },
+                } }),
             orderBy: { createdAt: "desc" },
             include: {
                 driver: {
@@ -618,7 +652,7 @@ const endTrip = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
         }
         const updated = yield prisma_1.default.booking.update({
             where: { id },
-            data: { status: "COMPLETED" },
+            data: { status: "COMPLETED", completedAt: new Date() },
         });
         yield (0, exports.archiveTripMessages)(updated.id);
         if (booking.driverId) {

@@ -18,8 +18,14 @@ import { useBookings } from "@/context/BookingContext";
 import { useSchedule } from "@/context/ScheduleContext";
 import { colors, radius, spacing } from "@/src/ui/theme";
 import {
+  BarChart3,
+  Building2,
+  CalendarClock,
   Car,
   ChevronRight,
+  FileText,
+  Receipt,
+  Users,
   Clock,
   Plus,
   TrendingUp,
@@ -31,6 +37,8 @@ import { usePrices, formatPrice } from '@/hooks/usePrices';
 import { PromoCarousel } from "./PromoCarousel";
 import { useUserPromos } from "@/hooks/useUserPromos";
 import { useAuth } from "@/context/AuthContext";
+import { useBusiness } from "@/hooks/useBusiness";
+import { serviceSummary, tripFooter } from "../utils/tripLabels";
 
 
 
@@ -60,6 +68,18 @@ export function BusinessHome() {
   const styles = createStyles(themeColors);
 
   const { signOut } = useAuth();
+  const { business } = useBusiness();
+  const companyLinks = business
+    ? [
+        ...(business.permissions.manageTeam ? [{ label: "Team", icon: Users, path: "/screens/business-team" as const }] : []),
+        { label: "Schedules", icon: CalendarClock, path: "/screens/business-schedules" as const },
+        ...(business.permissions.viewCompany || business.permissions.viewDepartment
+          ? [{ label: "Reports", icon: FileText, path: "/screens/business-reports" as const }]
+          : []),
+        { label: "Usage", icon: BarChart3, path: "/screens/business-usage" as const },
+        { label: "Invoices", icon: Receipt, path: "/screens/business-invoices" as const },
+      ]
+    : [];
 const [refreshing, setRefreshing] = useState(false);
 
 const fetchData = useCallback(async () => {
@@ -193,9 +213,9 @@ useFocusEffect(
             </Text>
           </View>
           <View style={styles.infoCol}>
-            <Text style={styles.infoLabel}>ESTIMATED DURATION</Text>
-            <Text style={styles.infoValue}>{activeBooking.packageType}</Text>
-            <Text style={styles.infoSubValue}>Round Trip</Text>
+            <Text style={styles.infoLabel}>{tripFooter(activeBooking).label}</Text>
+            <Text style={styles.infoValue}>{tripFooter(activeBooking).value}</Text>
+            <Text style={styles.infoSubValue}>{tripFooter(activeBooking).sub}</Text>
           </View>
         </View>
 
@@ -237,7 +257,7 @@ useFocusEffect(
             </Text>
             <View style={styles.historyRow}>
               <Text style={styles.historyRowLabel}>Ride type</Text>
-              <Text style={styles.historyRowValueBlue}>{b.packageType}</Text>
+              <Text style={styles.historyRowValueBlue}>{serviceSummary(b)}</Text>
             </View>
             <View style={styles.historyRow}>
               <Text style={styles.historyRowLabel}>Pick up location</Text>
@@ -305,6 +325,28 @@ useFocusEffect(
   }
 >
         <Text style={styles.h1}>Your Ride, On Schedule</Text>
+
+        {business && (
+          <View style={styles.companyCard}>
+            <View style={styles.companyHeader}>
+              <Building2 size={18} color={themeColors.text} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.companyName} numberOfLines={1}>{business.companyName}</Text>
+                <Text style={styles.companySub}>
+                  {business.role === "OWNER" ? "Company account" : `You schedule for this company${business.department ? ` · ${business.department}` : ""}`}
+                </Text>
+              </View>
+            </View>
+            <View style={styles.companyLinks}>
+              {companyLinks.map(({ label, icon: Icon, path }) => (
+                <TouchableOpacity key={label} style={styles.companyLink} onPress={() => router.push(path)}>
+                  <Icon size={18} color={themeColors.text} />
+                  <Text style={styles.companyLinkText}>{label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        )}
 
           {promos.length > 0 && (
                       <>
@@ -482,6 +524,20 @@ const createStyles = (themeColors: any) =>
       color: themeColors.text,
       marginBottom: spacing.lg,
     },
+    companyCard: {
+      backgroundColor: themeColors.card,
+      borderRadius: radius.lg,
+      borderWidth: 1,
+      borderColor: themeColors.border,
+      padding: 14,
+      marginBottom: spacing.md,
+    },
+    companyHeader: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 12 },
+    companyName: { fontSize: 15, fontWeight: "700", color: themeColors.text },
+    companySub: { fontSize: 12, color: themeColors.textSecondary, marginTop: 2 },
+    companyLinks: { flexDirection: "row", justifyContent: "space-between" },
+    companyLink: { alignItems: "center", gap: 6, flex: 1, paddingVertical: 6 },
+    companyLinkText: { fontSize: 11, fontWeight: "600", color: themeColors.text },
     sectionTitle: {
       fontWeight: "600",
       color: themeColors.text,

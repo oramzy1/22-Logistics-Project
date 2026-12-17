@@ -17,6 +17,7 @@ import driverRoutes from "./routes/driver.routes";
 import supportRouter from "./routes/support.route";
 import adminRoutes from "./routes/admin.routes";
 import publicRoutes from "./routes/public.routes";
+import businessRoutes from "./routes/business.routes";
 import { checkTripDelays } from "./lib/tripDelayMonitor";
 import { startKeepAlive } from "./lib/keepAlive";
 import { runReminderCheck } from "./lib/reminderSchedule";
@@ -59,6 +60,7 @@ app.use("/api/upgrade", upgradeRoutes);
 app.use("/api/support", supportRouter);
 app.use("/api/admin", adminRoutes);
 app.use("/api/public", publicRoutes);
+app.use("/api/business", businessRoutes);
 
 app.get("/health", (req, res) => {
   res.json({

@@ -12,6 +12,7 @@ router.post("/auth/login", rateLimiter_1.loginLimiter, admin_controller_1.adminL
 router.get("/public/prices", admin_controller_1.getPublicPrices);
 router.get("/public/addons", admin_controller_1.getPublicAddOns);
 router.get("/public/interstate-rates", admin_controller_1.getPublicInterstateRates);
+router.get("/public/service-areas", admin_controller_1.getPublicServiceAreas);
 // All routes below require admin JWT
 router.use(auth_middleware_1.authenticate, (0, auth_middleware_1.authorize)(["ADMIN"]));
 // Dashboard
@@ -38,6 +39,7 @@ router.patch("/settings", admin_controller_1.updateSettings);
 router.get("/interstate-rates", admin_controller_1.getPublicInterstateRates);
 router.put("/interstate-rates", admin_controller_1.upsertInterstateRateHandler);
 router.delete("/interstate-rates/:state", admin_controller_1.deleteInterstateRateHandler);
+router.put("/service-areas", admin_controller_1.setServiceAreaHandler);
 // Promos
 router.post("/promos", admin_controller_1.createPromo);
 router.get("/promos", admin_controller_1.getAllPromos);

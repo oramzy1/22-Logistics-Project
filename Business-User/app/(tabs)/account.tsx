@@ -41,7 +41,14 @@ import {
   Building2,
   BookOpen,
   Receipt,
+  Users,
+  BarChart3,
+  KeyRound,
 } from "lucide-react-native";
+import { useBusiness } from "@/hooks/useBusiness";
+import { useBookings } from "@/context/BookingContext";
+import { BusinessService } from "@/api/business.service";
+import { ROLE_LABEL } from "@/src/ui/business/BusinessUI";
 import React, { useEffect, useState } from "react";
 import {
   Alert,
@@ -453,6 +460,10 @@ export default function AccountTabScreen() {
   const [darkMode, setDarkMode] = useState(isDark);
 
   const { user, clearAuthData, updateUser, signOut, isBusiness } = useAuth();
+  const { business, ownsBusiness, refresh: refreshBusiness } = useBusiness();
+  const { fetchBookings } = useBookings();
+  // Staff of a company (not the owner): their account mode is managed by the company.
+  const isMember = !!business && business.role !== "OWNER";
   const router = useRouter();
   const [activeModal, setActiveModal] = useState<
     | "editProfile"
@@ -678,10 +689,25 @@ const handleReferFriend = async () => {
   });
 };
 
+const goToBusinessDetails = () =>
+  router.push({ pathname: "/(auth)/complete-business-profile", params: { from: "account" } });
+
 const handleSwitchToBusiness = async () => {
+  // First time: business details are required before the switch is accepted.
+  if (!ownsBusiness) {
+    Alert.alert(
+      "Switch to Business Mode",
+      "Tell us about your business first: company name, email, address, phone and CAC number. You only do this once; after that you can switch between modes any time.",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Add Business Details", onPress: goToBusinessDetails },
+      ],
+    );
+    return;
+  }
   Alert.alert(
     "Switch to Business Mode",
-    "Your account will be upgraded to Business Mode. You can complete business details afterward.",
+    "Your saved business details will be used. Trips you schedule in Business Mode are recorded for your company, separate from your personal trips.",
     [
       { text: "Cancel", style: "cancel" },
       {
@@ -691,9 +717,38 @@ const handleSwitchToBusiness = async () => {
           try {
             const data = await UserService.switchToBusiness();
             await updateUser(data.user);
+            await Promise.all([refreshBusiness(), fetchBookings().catch(() => {})]);
             showToast.success("Business Mode enabled");
           } catch (err: any) {
-            showToast.error(err?.response?.data?.message || "Could not switch mode");
+            if (err?.response?.data?.code === "BUSINESS_DETAILS_REQUIRED") goToBusinessDetails();
+            else showToast.error(err?.response?.data?.message || "Could not switch mode");
+          } finally {
+            hideLoading();
+          }
+        },
+      },
+    ],
+  );
+};
+
+const handleLeaveCompany = () => {
+  if (!business) return;
+  Alert.alert(
+    "Leave company?",
+    `You will stop scheduling rides for ${business.companyName}. Your past company schedules stay in their records.`,
+    [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Leave",
+        style: "destructive",
+        onPress: async () => {
+          showLoading("Leaving company...");
+          try {
+            const res = await BusinessService.leave();
+            await refreshBusiness();
+            showToast.success(res.message);
+          } catch (err: any) {
+            showToast.error(err?.response?.data?.message || "Could not leave company");
           } finally {
             hideLoading();
           }
@@ -706,7 +761,7 @@ const handleSwitchToBusiness = async () => {
 const handleSwitchToIndividual = async () => {
   Alert.alert(
     "Switch to Individual Mode",
-    "Your account will switch back to Individual Mode. Your business details are kept, so you can switch back to Business Mode at any time.",
+    "Your account will switch back to Individual Mode. Trips you schedule now are personal and kept separate from your company's. Your business details are saved, so switching back to Business Mode is instant.",
     [
       { text: "Cancel", style: "cancel" },
       {
@@ -716,6 +771,7 @@ const handleSwitchToIndividual = async () => {
           try {
             const data = await UserService.switchToIndividual();
             await updateUser(data.user);
+            await Promise.all([refreshBusiness(), fetchBookings().catch(() => {})]);
             showToast.success("Individual Mode enabled");
           } catch (err: any) {
             showToast.error(err?.response?.data?.message || "Could not switch mode");
@@ -804,7 +860,16 @@ const handleSwitchToIndividual = async () => {
   onPress={handleReferFriend}
 />
 
-{isBusiness ? (
+{isMember ? (
+  <ListItem
+    icon={LogOut}
+    title="Leave Company"
+    subtitle={`${ROLE_LABEL[business!.role]} at ${business!.companyName}`}
+    onPress={handleLeaveCompany}
+    isDanger
+    isLast
+  />
+) : isBusiness ? (
   <ListItem
     icon={User}
     title="Switch to Individual Mode"
@@ -813,15 +878,65 @@ const handleSwitchToIndividual = async () => {
     isLast
   />
 ) : (
-  <ListItem
-    icon={BriefcaseBusiness}
-    title="Switch to Business Mode"
-    subtitle="Use business scheduling and billing"
-    onPress={handleSwitchToBusiness}
-    isLast
-  />
+  <>
+    {!ownsBusiness && (
+      <ListItem
+        icon={KeyRound}
+        title="Join a Company"
+        subtitle="Accept an invitation from your employer"
+        onPress={() => router.push("/screens/business-join")}
+      />
+    )}
+    <ListItem
+      icon={BriefcaseBusiness}
+      title="Switch to Business Mode"
+      subtitle={ownsBusiness ? "Use your saved business details" : "Add your business details to get started"}
+      onPress={handleSwitchToBusiness}
+      isLast
+    />
+  </>
 )}
         </AccordionItem>
+
+        {business && (
+          <AccordionItem title="BUSINESS" icon={Building2}>
+            {(business.permissions.manageTeam || business.permissions.viewDepartment) && (
+              <ListItem
+                icon={Users}
+                title="Team & Delegates"
+                subtitle={business.permissions.manageTeam ? "Invite staff, roles and limits" : "Your department's staff"}
+                onPress={() => router.push("/screens/business-team")}
+              />
+            )}
+            <ListItem
+              icon={CalendarClock}
+              title="Company Schedules"
+              subtitle="Track every schedule and its timeline"
+              onPress={() => router.push("/screens/business-schedules")}
+            />
+            {(business.permissions.viewCompany || business.permissions.viewDepartment) && (
+              <ListItem
+                icon={FileText}
+                title="Reports"
+                subtitle="Staff, departments, drivers, fuel, timestamps"
+                onPress={() => router.push("/screens/business-reports")}
+              />
+            )}
+            <ListItem
+              icon={BarChart3}
+              title={business.permissions.viewCompany || business.permissions.viewDepartment ? "Monthly Usage" : "My Monthly Usage"}
+              subtitle={business.monthlyLimit ? "Spend against your monthly limit" : "Spend, trips and fuel this month"}
+              onPress={() => router.push("/screens/business-usage")}
+            />
+            <ListItem
+              icon={Receipt}
+              title="Invoices"
+              subtitle="Download invoices and monthly statements"
+              onPress={() => router.push("/screens/business-invoices")}
+              isLast
+            />
+          </AccordionItem>
+        )}
 
         <AccordionItem title="BOOKING & TRIPS" icon={Calendar}>
           <ListItem

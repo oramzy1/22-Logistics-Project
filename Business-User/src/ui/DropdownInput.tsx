@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Pressable,
   TextInput,
+  Alert,
 } from "react-native";
 import { ChevronDown } from "lucide-react-native";
 import Animated, {
@@ -172,9 +173,16 @@ export const DropdownInput: React.FC<DropdownInputProps> = ({
                 <TouchableOpacity
                   key={index}
                   style={[styles.option, isSelected && styles.selectedOption, isDisabled && styles.disabledOption]}
-                  disabled={isDisabled}
                   accessibilityState={{ disabled: isDisabled, selected: isSelected }}
                   onPress={() => {
+                    // Greyed-out options explain themselves instead of doing nothing.
+                    if (isDisabled) {
+                      Alert.alert(
+                        item.disabledTitle ?? "Not available yet",
+                        item.disabledReason ?? `${getOptionLabel(item)} is not available at the moment.`,
+                      );
+                      return;
+                    }
                     const resolved =
                       typeof item === "object" &&
                       item !== null &&
