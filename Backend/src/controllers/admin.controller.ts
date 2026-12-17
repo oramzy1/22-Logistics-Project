@@ -800,7 +800,8 @@ export const getPublicPrices = async (req: Request, res: Response) => {
 // ── INTERSTATE RATES (per day) ─────────────────────────────────
 export const getPublicInterstateRates = async (_req: Request, res: Response) => {
   try {
-    res.set("Cache-Control", "public, max-age=60");
+    // Revalidate every time: admin edits must show at once (dashboard and app).
+    res.set("Cache-Control", "no-cache");
     res.json(await getInterstateRates());
   } catch (error) {
     res.status(500).json({ message: "Server error", error });
@@ -811,7 +812,8 @@ export const getPublicInterstateRates = async (_req: Request, res: Response) => 
 export const getPublicServiceAreas = async (_req: Request, res: Response) => {
   try {
     const states = (await getInterstateRates()).map((r) => r.state);
-    res.set("Cache-Control", "public, max-age=60");
+    // Revalidate every time: admin edits must show at once (dashboard and app).
+    res.set("Cache-Control", "no-cache");
     res.json(await getServiceAreas(states));
   } catch (error) {
     res.status(500).json({ message: "Server error", error });

@@ -207,13 +207,44 @@ export const useSaveInterstateRate = () =>
 export const useDeleteInterstateRate = () =>
   useInterstateMutation((state: string) => api.delete(`/admin/interstate-rates/${encodeURIComponent(state)}`));
 
+// Timestamp query: the admin always gets a fresh list, whatever any browser/CDN cached.
 export const useServiceAreas = () =>
-  useQuery({ queryKey: ["admin-service-areas"], queryFn: () => api.get<ServiceAreas>("/admin/public/service-areas") });
+  useQuery({
+    queryKey: ["admin-service-areas"],
+    queryFn: () => api.get<ServiceAreas>(`/admin/public/service-areas?t=${Date.now()}`),
+  });
+
+type AreaChange = { state: string; lga?: string; blocked: boolean; reason?: string };
+
+/** Applies a block / unblock to the cached list (shown instantly, before the server answers). */
+const applyAreaChange = (data: ServiceAreas, b: AreaChange): ServiceAreas => {
+  const reason = b.blocked ? b.reason?.trim() || "We don't currently operate in this area." : null;
+  return {
+    states: data.states.map((st) =>
+      st.name !== b.state
+        ? st
+        : b.lga
+          ? { ...st, lgas: st.lgas.map((l) => (l.name === b.lga ? { ...l, blockedReason: reason } : l)) }
+          : { ...st, blockedReason: reason },
+    ),
+  };
+};
+
 export const useSetServiceArea = () => {
   const qc = useQueryClient();
+  const key = ["admin-service-areas"];
   return useMutation({
-    mutationFn: (b: { state: string; lga?: string; blocked: boolean; reason?: string }) => api.put("/admin/service-areas", b),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-service-areas"] }),
+    mutationFn: (b: AreaChange) => api.put("/admin/service-areas", b),
+    onMutate: async (b) => {
+      await qc.cancelQueries({ queryKey: key });
+      const previous = qc.getQueryData<ServiceAreas>(key);
+      if (previous) qc.setQueryData(key, applyAreaChange(previous, b));
+      return { previous };
+    },
+    onError: (_e, _b, ctx) => {
+      if (ctx?.previous) qc.setQueryData(key, ctx.previous);
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: key }),
   });
 };
 

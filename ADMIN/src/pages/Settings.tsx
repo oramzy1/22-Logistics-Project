@@ -3,6 +3,7 @@ import { Settings as SettingsIcon, DollarSign, Building2, Bell, Shield, Loader2,
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import type { LucideIcon } from "lucide-react";
 import { useAddOns, useCreateAddOn, useDeleteAddOn, useDeleteInterstateRate, useInterstateRates, useSaveInterstateRate, useServiceAreas, useSetServiceArea, useSettings, useUpdateAddOn, useUpdateSettings } from "@/hooks/useAdminData";
@@ -174,35 +175,21 @@ const ServiceAreasManager = () => {
 
   if (isLoading || !data) return <Loader2 className="h-4 w-4 animate-spin" />;
 
-  const save = (b: { state: string; lga?: string; blocked: boolean; reason?: string }) =>
+  // The list updates instantly; it rolls back with an error if the server refuses.
+  const save = (b: { state: string; lga?: string; blocked: boolean; reason?: string }) => {
+    setPending(null);
     setArea.mutate(b, {
-      onSuccess: () => {
-        toast.success(`${b.lga ? `${b.lga}, ` : ''}${b.state} ${b.blocked ? 'blocked' : 're-opened'}`);
-        setPending(null);
-      },
-      onError: (e: Error) => toast.error(e?.message || 'Failed'),
+      onSuccess: () => toast.success(`${b.lga ? `${b.lga}, ` : ''}${b.state} ${b.blocked ? 'blocked' : 're-opened'}`),
+      onError: (e: Error) => toast.error(`Couldn't update ${b.lga ?? b.state}: ${e?.message || 'failed'}`),
     });
+  };
 
   const q = filter.trim().toLowerCase();
   const states = data.states.filter((st) =>
     !q || st.name.toLowerCase().includes(q) || st.lgas.some((l) => l.name.toLowerCase().includes(q)));
 
-  const reasonForm = (state: string, lga?: string) =>
-    pending && pending.state === state && pending.lga === lga ? (
-      <div className="flex flex-wrap items-center gap-2 rounded-md border border-border p-2 my-2">
-        <span className="text-xs text-muted-foreground">Reason shown to customers for {lga ?? state}:</span>
-        <input
-          autoFocus
-          className={`${inputCls} flex-1 min-w-[200px]`}
-          maxLength={200}
-          placeholder="e.g. Temporarily suspended for safety reasons"
-          value={pending.reason}
-          onChange={(e) => setPending({ ...pending, reason: e.target.value })}
-        />
-        <Button size="sm" disabled={setArea.isPending} onClick={() => save({ state, lga, blocked: true, reason: pending.reason })}>Block</Button>
-        <Button size="sm" variant="ghost" onClick={() => setPending(null)}>Cancel</Button>
-      </div>
-    ) : null;
+  const isPending = (state: string, lga?: string) => pending?.state === state && pending?.lga === lga;
+  const confirmBlock = () => pending && save({ state: pending.state, lga: pending.lga, blocked: true, reason: pending.reason });
 
   return (
     <>
@@ -231,7 +218,7 @@ const ServiceAreasManager = () => {
                   <span className="ml-auto flex items-center gap-2" onClick={(e) => e.preventDefault()}>
                     <span className="text-xs text-muted-foreground">Whole state</span>
                     <Switch
-                      checked={!st.blockedReason}
+                      checked={!st.blockedReason && !isPending(st.name)}
                       aria-label={`${st.name} available`}
                       onCheckedChange={(on) => (on ? save({ state: st.name, blocked: false }) : setPending({ state: st.name, reason: '' }))}
                     />
@@ -239,7 +226,6 @@ const ServiceAreasManager = () => {
                 )}
               </summary>
               <div className="px-3 pb-3">
-                {reasonForm(st.name)}
                 {st.blockedReason && <p className="text-xs text-destructive mb-2">Reason: {st.blockedReason}</p>}
                 {st.lgas.length === 0 ? (
                   <p className="text-xs text-muted-foreground">No LGA list for this destination; it can only be blocked as a whole.</p>
@@ -255,7 +241,7 @@ const ServiceAreasManager = () => {
                               <span className="text-xs text-muted-foreground">Always on</span>
                             ) : (
                               <Switch
-                                checked={!l.blockedReason}
+                                checked={!l.blockedReason && !isPending(st.name, l.name)}
                                 disabled={!!st.blockedReason}
                                 aria-label={`${l.name} available`}
                                 onCheckedChange={(on) => (on ? save({ state: st.name, lga: l.name, blocked: false }) : setPending({ state: st.name, lga: l.name, reason: '' }))}
@@ -263,7 +249,6 @@ const ServiceAreasManager = () => {
                             )}
                           </div>
                           {l.blockedReason && <p className="text-[11px] text-muted-foreground truncate" title={l.blockedReason}>{l.blockedReason}</p>}
-                          {reasonForm(st.name, l.name)}
                         </div>
                       ))}
                   </div>
@@ -273,6 +258,31 @@ const ServiceAreasManager = () => {
           );
         })}
       </div>
+
+      <Dialog open={!!pending} onOpenChange={(open) => !open && setPending(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Block {pending?.lga ? `${pending.lga}, ${pending.state}` : `all of ${pending?.state}`}?</DialogTitle>
+            <DialogDescription>
+              Customers will see it greyed out and new schedules there will be refused. This reason is shown when they tap it.
+            </DialogDescription>
+          </DialogHeader>
+          <input
+            autoFocus
+            className={inputCls}
+            maxLength={200}
+            placeholder="e.g. Temporarily suspended for safety reasons"
+            value={pending?.reason ?? ''}
+            onChange={(e) => pending && setPending({ ...pending, reason: e.target.value })}
+            onKeyDown={(e) => e.key === 'Enter' && confirmBlock()}
+          />
+          <p className="text-xs text-muted-foreground">Leave empty to use: "We don't currently operate in this area."</p>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setPending(null)}>Cancel</Button>
+            <Button variant="destructive" onClick={confirmBlock}>Block</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 };

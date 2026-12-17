@@ -690,7 +690,8 @@ exports.getPublicPrices = getPublicPrices;
 // ── INTERSTATE RATES (per day) ─────────────────────────────────
 const getPublicInterstateRates = (_req, res) => __awaiter(void 0, void 0, void 0, function* () {
     try {
-        res.set("Cache-Control", "public, max-age=60");
+        // Revalidate every time: admin edits must show at once (dashboard and app).
+        res.set("Cache-Control", "no-cache");
         res.json(yield (0, interstateRates_1.getInterstateRates)());
     }
     catch (error) {
@@ -702,7 +703,8 @@ exports.getPublicInterstateRates = getPublicInterstateRates;
 const getPublicServiceAreas = (_req, res) => __awaiter(void 0, void 0, void 0, function* () {
     try {
         const states = (yield (0, interstateRates_1.getInterstateRates)()).map((r) => r.state);
-        res.set("Cache-Control", "public, max-age=60");
+        // Revalidate every time: admin edits must show at once (dashboard and app).
+        res.set("Cache-Control", "no-cache");
         res.json(yield (0, serviceAreas_1.getServiceAreas)(states));
     }
     catch (error) {
