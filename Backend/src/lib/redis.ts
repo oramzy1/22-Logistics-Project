@@ -89,6 +89,10 @@ export async function cacheSet(key: string, value: unknown, ttlSeconds: number):
 }
 
 export async function cacheDel(key: string | string[]): Promise<void> {
+  const keys = Array.isArray(key) ? key : [key];
+  // cacheGet reads this in-memory copy first, so it must go too, or admin
+  // changes (prices, service areas...) stay invisible until it expires.
+  for (const k of keys) mem.delete(k);
   if (!redis) return;
 
   try {

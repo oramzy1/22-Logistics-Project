@@ -64,11 +64,13 @@ function getBlockedAreas() {
     });
 }
 /** Rivers first, then the admin's interstate destinations (with their LGAs if known). */
-function getServiceAreas(interstateStates) {
-    return __awaiter(this, void 0, void 0, function* () {
-        const cached = yield (0, redis_1.cacheGet)(CACHE_KEY);
-        if (cached)
-            return cached;
+function getServiceAreas(interstateStates_1) {
+    return __awaiter(this, arguments, void 0, function* (interstateStates, opts = {}) {
+        if (!opts.fresh) {
+            const cached = yield (0, redis_1.cacheGet)(CACHE_KEY);
+            if (cached)
+                return cached;
+        }
         const blocked = yield getBlockedAreas();
         const names = [exports.HOME_STATE, ...interstateStates.filter((s) => s !== exports.HOME_STATE)];
         const payload = {

@@ -700,12 +700,13 @@ const getPublicInterstateRates = (_req, res) => __awaiter(void 0, void 0, void 0
 });
 exports.getPublicInterstateRates = getPublicInterstateRates;
 // ── SERVICE AREAS (blocked states / LGAs) ──────────────────────
-const getPublicServiceAreas = (_req, res) => __awaiter(void 0, void 0, void 0, function* () {
+const getPublicServiceAreas = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     try {
         const states = (yield (0, interstateRates_1.getInterstateRates)()).map((r) => r.state);
         // Revalidate every time: admin edits must show at once (dashboard and app).
         res.set("Cache-Control", "no-cache");
-        res.json(yield (0, serviceAreas_1.getServiceAreas)(states));
+        // ?t=… (admin dashboard) reads straight from the database, never a cached copy.
+        res.json(yield (0, serviceAreas_1.getServiceAreas)(states, { fresh: typeof req.query.t === "string" }));
     }
     catch (error) {
         res.status(500).json({ message: "Server error", error });

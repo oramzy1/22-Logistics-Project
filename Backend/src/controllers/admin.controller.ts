@@ -809,12 +809,13 @@ export const getPublicInterstateRates = async (_req: Request, res: Response) => 
 };
 
 // ── SERVICE AREAS (blocked states / LGAs) ──────────────────────
-export const getPublicServiceAreas = async (_req: Request, res: Response) => {
+export const getPublicServiceAreas = async (req: Request, res: Response) => {
   try {
     const states = (await getInterstateRates()).map((r) => r.state);
     // Revalidate every time: admin edits must show at once (dashboard and app).
     res.set("Cache-Control", "no-cache");
-    res.json(await getServiceAreas(states));
+    // ?t=… (admin dashboard) reads straight from the database, never a cached copy.
+    res.json(await getServiceAreas(states, { fresh: typeof req.query.t === "string" }));
   } catch (error) {
     res.status(500).json({ message: "Server error", error });
   }

@@ -57,9 +57,11 @@ export type ServiceAreaPayload = {
 };
 
 /** Rivers first, then the admin's interstate destinations (with their LGAs if known). */
-export async function getServiceAreas(interstateStates: string[]): Promise<ServiceAreaPayload> {
-  const cached = await cacheGet<ServiceAreaPayload>(CACHE_KEY);
-  if (cached) return cached;
+export async function getServiceAreas(interstateStates: string[], opts: { fresh?: boolean } = {}): Promise<ServiceAreaPayload> {
+  if (!opts.fresh) {
+    const cached = await cacheGet<ServiceAreaPayload>(CACHE_KEY);
+    if (cached) return cached;
+  }
   const blocked = await getBlockedAreas();
   const names = [HOME_STATE, ...interstateStates.filter((s) => s !== HOME_STATE)];
   const payload: ServiceAreaPayload = {

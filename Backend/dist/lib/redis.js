@@ -95,6 +95,11 @@ function cacheSet(key, value, ttlSeconds) {
 }
 function cacheDel(key) {
     return __awaiter(this, void 0, void 0, function* () {
+        const keys = Array.isArray(key) ? key : [key];
+        // cacheGet reads this in-memory copy first, so it must go too, or admin
+        // changes (prices, service areas...) stay invisible until it expires.
+        for (const k of keys)
+            mem.delete(k);
         if (!redis)
             return;
         try {
