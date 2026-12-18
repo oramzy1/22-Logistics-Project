@@ -98,6 +98,7 @@ export async function sendEmail(
   to: string,
   subject: string,
   htmlContent: string,
+  textContent?: string,
 ) {
   // Fire-and-forget - response is never blocked
   axios
@@ -108,6 +109,7 @@ export async function sendEmail(
         to: [{ email: to }],
         subject,
         htmlContent,
+        ...(textContent ? { textContent } : {}),
       },
       {
         headers: {
@@ -127,41 +129,38 @@ export async function sendEmail(
     );
 }
 
-export const sendVerificationEmail = async (email: string, code: string) => {
+/**
+ * Email carrying a one-time code. Gmail's "Copy code" button and the phone
+ * keyboard's suggestions find the code themselves, so it is kept easy to spot:
+ * in the subject, in the first sentence, as unbroken digits on its own line,
+ * and in a plain-text version. Keep other numbers out of these emails.
+ */
+const sendCodeEmail = (email: string, code: string, d: { title: string; label: string; purpose: string; minutes: number }) =>
   sendEmail(
     email,
-    "Your 22Logistics Verification Code",
+    `${code} is your 22Logistics ${d.label}`,
     `
+    <div style="display:none;max-height:0;overflow:hidden">Your 22Logistics ${d.label} is ${code}.</div>
     <div style="font-family:sans-serif;max-width:480px;margin:auto;padding:32px;border:1px solid #eee;border-radius:16px">
     ${emailHeader()}
-      <h2 style="color:#0B1B2B">Verify your email</h2>
-      <p style="color:#374151">Use the code below to verify your account. It expires in <strong>15 minutes</strong>.</p>
-      <div style="font-size:36px;font-weight:800;letter-spacing:8px;color:#E4C77B;text-align:center;padding:24px 0">
-        ${code}
-      </div>
-      <p style="color:#9CA3AF;font-size:13px">If you didn't request this, you can safely ignore this email.</p>
+      <h2 style="color:#0B1B2B">${d.title}</h2>
+      <p style="color:#374151">Your ${d.label} is:</p>
+      <p style="font-size:36px;font-weight:800;color:#0B1B2B;background:#F9F6F0;border-radius:12px;text-align:center;padding:20px 0;margin:16px 0">${code}</p>
+      <p style="color:#374151">Use it to ${d.purpose}. It expires in ${d.minutes} minutes.</p>
+      <p style="color:#9CA3AF;font-size:13px">Never share this code. 22Logistics will not ask you for it. If you did not request it, you can ignore this email.</p>
     </div>
     `,
+    `Your 22Logistics ${d.label} is:\n\n${code}\n\nUse it to ${d.purpose}. It expires in ${d.minutes} minutes.\n\nNever share this code. If you did not request it, you can ignore this email.`,
   );
-};
 
-export const sendPasswordResetEmail = async (email: string, code: string) => {
-  sendEmail(
-    email,
-    "Reset your 22Logistics password",
-    `
-    <div style="font-family:sans-serif;max-width:480px;margin:auto;padding:32px;border:1px solid #eee;border-radius:16px">
-    ${emailHeader()}
-      <h2 style="color:#0B1B2B">Password Reset</h2>
-      <p style="color:#374151">Use the code below to reset your password. It expires in <strong>15 minutes</strong>.</p>
-      <div style="font-size:36px;font-weight:800;letter-spacing:8px;color:#E4C77B;text-align:center;padding:24px 0">
-        ${code}
-      </div>
-      <p style="color:#9CA3AF;font-size:13px">If you didn't request this, ignore this email.</p>
-    </div>
-    `,
-  );
-};
+export const sendVerificationEmail = async (email: string, code: string) =>
+  sendCodeEmail(email, code, { title: "Verify your email", label: "verification code", purpose: "verify your account", minutes: 15 });
+
+export const sendPasswordResetEmail = async (email: string, code: string) =>
+  sendCodeEmail(email, code, { title: "Reset your password", label: "password reset code", purpose: "reset your password", minutes: 15 });
+
+export const sendSecurityCodeEmail = async (email: string, code: string) =>
+  sendCodeEmail(email, code, { title: "Confirm it is you", label: "verification code", purpose: "continue in the 22Logistics app", minutes: 10 });
 
 export const sendWelcomeEmail = async (
   email: string,

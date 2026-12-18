@@ -23,6 +23,18 @@ function secret(): string {
 export const signAuthToken = (payload: AuthTokenPayload, expiresIn: string | number) =>
   jwt.sign(payload, secret(), { expiresIn } as jwt.SignOptions);
 
+// Proof that the first sign-in step passed, while the 2FA code is entered.
+// It has no id/role, so verifyAuthToken rejects it as a session.
+export const signChallengeToken = (userId: string) =>
+  jwt.sign({ sub: userId, purpose: "2fa" }, secret(), { expiresIn: "15m" });
+
+export const verifyChallengeToken = (token: string): string => {
+  const decoded = jwt.verify(token, secret());
+  if (typeof decoded !== "object" || decoded.purpose !== "2fa" || typeof decoded.sub !== "string")
+    throw new Error("Malformed challenge");
+  return decoded.sub;
+};
+
 export const verifyAuthToken = (token: string): AuthTokenPayload => {
   const decoded = jwt.verify(token, secret());
   if (typeof decoded !== "object" || typeof decoded.id !== "string" || typeof decoded.role !== "string")

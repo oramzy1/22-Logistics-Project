@@ -3,7 +3,9 @@ import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { generateCode } from "../lib/ids";
 import { Request, Response } from "express";
-import { signAuthToken, toSelfSignupRole } from "../lib/jwt";
+import { toSelfSignupRole } from "../lib/jwt";
+import { buildSession } from "../lib/session";
+import { forgetDevices, twoFactorChallenge } from "../lib/twoFactor";
 import { verifyAppleIdentityToken } from "../lib/appleAuth";
 import {
   sendPasswordResetEmail,
@@ -216,25 +218,9 @@ export const login = async (req: Request, res: Response) => {
       return res.status(400).json({ message: "Invalid credentials" });
     }
 
-    const token = signAuthToken({ id: user.id, role: user.role }, "1d");
-
-    res.json({
-      token,
-      user: {
-        id: user.id,
-        email: user.email,
-        phone: user.phone,
-        name: user.name,
-        role: user.role,
-        avatarUrl: user.avatarUrl ?? null,
-        isActive: user.isActive,
-        isVerified: user.isVerified,
-        businessProfile: user.businessProfile
-          ? { logoUrl: user.businessProfile.logoUrl ?? null }
-          : null,
-        driverProfile: user.driverProfile ?? null,
-      },
-    });
+    const challenge = await twoFactorChallenge(user, req.body.trustToken);
+    if (challenge) return res.status(403).json(challenge);
+    res.json(buildSession(user));
   } catch (error) {
     res.status(500).json({ message: "Server error", error });
   }
@@ -329,6 +315,7 @@ export const resetPassword = async (req: Request, res: Response) => {
         resetTokenExpiry: null,
       },
     });
+    await forgetDevices(user.id);
 
     res.json({ message: "Password reset successfully." });
   } catch (error) {
@@ -462,34 +449,9 @@ export const googleAuth = async (req: Request, res: Response) => {
       await grantNewUserPromo(user);
     }
 
-    const token = signAuthToken({ id: user.id, role: user.role }, "1d");
-
-    // Flags the frontend on what additional steps are needed
-    const needsLicenseUpload =
-      user.role === "DRIVER" && !user.driverProfile?.licenseImageUrl;
-    const needsBusinessProfile =
-      user.role === "BUSINESS" && !user.businessProfile;
-
-    res.json({
-      token,
-      needsProfileCompletion: needsLicenseUpload || needsBusinessProfile,
-      needsLicenseUpload,
-      needsBusinessProfile,
-      user: {
-        id: user.id,
-        email: user.email,
-        phone: user.phone,
-        name: user.name,
-        role: user.role,
-        avatarUrl: user.avatarUrl,
-        isActive: user.isActive,
-        isVerified: user.isVerified,
-        businessProfile: user.businessProfile
-          ? { logoUrl: user.businessProfile.logoUrl }
-          : null,
-        driverProfile: user.driverProfile ?? null,
-      },
-    });
+    const challenge = await twoFactorChallenge(user, req.body.trustToken);
+    if (challenge) return res.status(403).json(challenge);
+    res.json(buildSession(user));
   } catch (error) {
     console.error("Google auth error:", error);
     res.status(500).json({ message: "Google authentication failed", error });
@@ -592,33 +554,9 @@ export const appleAuth = async (req: Request, res: Response) => {
       await grantNewUserPromo(user);
     }
 
-    const token = signAuthToken({ id: user.id, role: user.role }, "1d");
-
-    const needsLicenseUpload =
-      user.role === "DRIVER" && !user.driverProfile?.licenseImageUrl;
-    const needsBusinessProfile =
-      user.role === "BUSINESS" && !user.businessProfile;
-
-    res.json({
-      token,
-      needsProfileCompletion: needsLicenseUpload || needsBusinessProfile,
-      needsLicenseUpload,
-      needsBusinessProfile,
-      user: {
-        id: user.id,
-        email: user.email,
-        phone: user.phone,
-        name: user.name,
-        role: user.role,
-        avatarUrl: user.avatarUrl,
-        isActive: user.isActive,
-        isVerified: user.isVerified,
-        businessProfile: user.businessProfile
-          ? { logoUrl: user.businessProfile.logoUrl }
-          : null,
-        driverProfile: user.driverProfile ?? null,
-      },
-    });
+    const challenge = await twoFactorChallenge(user, req.body.trustToken);
+    if (challenge) return res.status(403).json(challenge);
+    res.json(buildSession(user));
   } catch (error) {
     console.error("Apple auth error:", error);
     res.status(500).json({ message: "Apple authentication failed", error });

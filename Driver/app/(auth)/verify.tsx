@@ -3,7 +3,6 @@ import {
   View,
   StyleSheet,
   TouchableOpacity,
-  TextInput,
   AppStateStatus,
   AppState,
 } from "react-native";
@@ -15,10 +14,10 @@ import Animated, {
   withSequence,
   withTiming,
   withRepeat,
-  interpolateColor,
 } from "react-native-reanimated";
 import { AuthService } from "@/api/auth.service";
 import { Text } from "../../components/AppText";
+import { OtpInput } from "@/src/ui/OtpInput";
 import { showToast } from "../utils/toast";
 
 export default function VerifyScreen() {
@@ -26,8 +25,8 @@ export default function VerifyScreen() {
   const { email } = useLocalSearchParams<{ email: string }>();
   console.log("Verify screen email param:", email);
   const [isLoading, setIsLoading] = useState(false);
-  const [code, setCode] = useState(["", "", "", "", "", ""]);
-  const inputs = useRef<TextInput[]>([]);
+  const [code, setCode] = useState("");
+  const [hasError, setHasError] = useState(false);
   const RESEND_COOLDOWN = 90;
   const [secondsLeft, setSecondsLeft] = useState(RESEND_COOLDOWN);
   const [canResend, setCanResend] = useState(false);
@@ -117,57 +116,20 @@ export default function VerifyScreen() {
 
   // Animation values
   const shakeOffset = useSharedValue(0);
-  const errorColorProgress = useSharedValue(0);
-  // Auto-focus the first input on mount
-  useEffect(() => {
-    inputs.current[0]?.focus();
-  }, []);
 
-  const handleChange = (text: string, index: number) => {
-    if (!/^\d?$/.test(text)) return; // allow only single digit
-
-    const newCode = [...code];
-    newCode[index] = text;
-    setCode(newCode);
-
-    // Move forward if typing
-    if (text !== "" && index < 5) {
-      inputs.current[index + 1]?.focus();
-    }
-
-    // If last box filled → auto submit
-    if (text !== "" && index === 5) {
-      const finalCode = newCode.join("");
-      handleVerify(finalCode);
-    }
-  };
-
-  const handleKeyPress = (e: any, index: number) => {
-    // Handle backspace logic to move focus backward
-    if (e.nativeEvent.key === "Backspace" && code[index] === "" && index > 0) {
-      inputs.current[index - 1]?.focus();
-
-      const newCode = [...code];
-      newCode[index - 1] = "";
-      setCode(newCode);
-    }
-  };
   const triggerErrorAnimation = () => {
     shakeOffset.value = withSequence(
       withTiming(-10, { duration: 50 }),
       withRepeat(withTiming(10, { duration: 100 }), 3, true),
       withTiming(0, { duration: 50 }),
     );
-    errorColorProgress.value = withSequence(
-      withTiming(1, { duration: 200 }),
-      withTiming(1, { duration: 2000 }),
-      withTiming(0, { duration: 500 }),
-    );
+    setHasError(true);
+    setTimeout(() => setHasError(false), 2500);
   };
 
   const handleVerify = async (enteredCode?: string) => {
-    const finalCode = enteredCode ?? code.join("");
-    if (finalCode.length < 6) return;
+    const finalCode = enteredCode ?? code;
+    if (finalCode.length < 6 || isLoading) return;
 
     try {
       setIsLoading(true);
@@ -177,9 +139,9 @@ export default function VerifyScreen() {
       console.log("Verify error status:", err?.response?.status);
       console.log("Verify error data:", err?.response?.data);
       triggerErrorAnimation();
+      showToast.error(err?.response?.data?.message || "The code could not be verified");
       setTimeout(() => {
-        setCode(["", "", "", "", "", ""]);
-        inputs.current[0]?.focus();
+        setCode("");
       }, 500);
     } finally {
       setIsLoading(false);
@@ -191,15 +153,6 @@ export default function VerifyScreen() {
       transform: [{ translateX: shakeOffset.value }],
     };
   });
-  const animatedInputStyle = useAnimatedStyle(() => {
-    const borderColor = interpolateColor(
-      errorColorProgress.value,
-      [0, 1],
-      ["#E5E7EB", "#EF4444"], // Normal gray vs Red
-    );
-    return { borderColor };
-  });
-
   const handleResend = async () => {
     if (!canResend) return;
     try {
@@ -221,34 +174,10 @@ export default function VerifyScreen() {
         </Text>
 
         <View style={styles.timerBadge}>
-          <Text style={styles.timerText}>
-            {canResend ? (
-              "Code expired. "
-            ) : (
-              <>
-                This code will expire in{" "}
-                <Text style={styles.timerBold}>{formatTime(secondsLeft)}</Text>
-              </>
-            )}
-          </Text>
+          <Text style={styles.timerText}>The code is valid for 15 minutes</Text>
         </View>
         <Animated.View style={[styles.codeContainer, animatedGroupStyle]}>
-          {[0, 1, 2, 3, 4, 5].map((index) => (
-            <Animated.View
-              key={index}
-              style={[styles.inputWrapper, animatedInputStyle]}
-            >
-              <TextInput
-                ref={(ref: any) => (inputs.current[index] = ref)}
-                style={styles.codeInput}
-                keyboardType="number-pad"
-                maxLength={1}
-                value={code[index]}
-                onChangeText={(text) => handleChange(text, index)}
-                onKeyPress={(e) => handleKeyPress(e, index)}
-              />
-            </Animated.View>
-          ))}
+          <OtpInput value={code} onChange={setCode} onComplete={handleVerify} error={hasError} />
         </Animated.View>
         <Text style={styles.resendPrompt}>Didn't receive code?</Text>
         <TouchableOpacity onPress={handleResend} disabled={!canResend}>
@@ -306,24 +235,9 @@ const styles = StyleSheet.create({
     marginBottom: 30,
   },
   timerText: { fontSize: 12, color: "#6B7280" },
-  timerBold: { fontWeight: "700", color: "#111827" },
   codeContainer: {
-    flexDirection: "row",
-    justifyContent: "space-between",
     width: "100%",
-    marginBottom: 30,
-  },
-  inputWrapper: {
-    borderWidth: 1,
-    borderRadius: 8,
-    backgroundColor: "#FFF",
-  },
-  codeInput: {
-    width: 45,
-    height: 50,
-    textAlign: "center",
-    fontSize: 20,
-    fontWeight: "600",
+    marginBottom: 20,
   },
   resendPrompt: { fontSize: 14, color: "#6B7280", marginBottom: 8 },
   resendLink: {

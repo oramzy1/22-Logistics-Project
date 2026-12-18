@@ -17,6 +17,7 @@ export default function ScreensLayout() {
       <Stack.Screen name="support-tickets" />
       <Stack.Screen name="support-chat" />
       <Stack.Screen name="legal" />
+      <Stack.Screen name="security" />
       <Stack.Screen name="business-join" />
       <Stack.Screen name="business-team" />
       <Stack.Screen name="business-schedules" />

@@ -21,6 +21,7 @@ import {
   HelpCircle,
   History,
   Info,
+  Fingerprint,
   Lock,
   LogOut,
   Mail,
@@ -61,6 +62,7 @@ import { useAppTheme } from "@/src/ui/useAppTheme";
 import { isProfileComplete } from "@/src/ui/ProfileCompletionCard";
 import { SupportSheet } from "@/src/ui/SupportSheet";
 import { useLoading } from "@/context/LoadingContext";
+import { OtpInput } from "@/src/ui/OtpInput";
 import { PrimaryButton } from "@/src/ui/PrimaryButton";
 import { PasswordStrengthIndicator } from "@/src/ui/PasswordStrengthIndicator";
 
@@ -323,14 +325,7 @@ const OAuthActionModal = ({
               >
                 Enter the 6-digit code sent to your email.
               </Text>
-              <TextInput
-                style={styles.modalInput}
-                value={otp}
-                onChangeText={setOtp}
-                placeholder="6-digit code"
-                keyboardType="number-pad"
-                maxLength={6}
-              />
+              <OtpInput themed value={otp} onChange={setOtp} />
               <PrimaryButton
                 title="Continue"
                 style={{ marginVertical: 16 }}
@@ -404,14 +399,7 @@ const OAuthActionModal = ({
                 Enter the verification code sent to {newEmail} to complete the
                 change.
               </Text>
-              <TextInput
-                style={styles.modalInput}
-                value={newEmailOtp}
-                onChangeText={setNewEmailOtp}
-                placeholder="6-digit code"
-                keyboardType="number-pad"
-                maxLength={6}
-              />
+              <OtpInput themed value={newEmailOtp} onChange={setNewEmailOtp} />
               <Text style={{ color: "#9CA3AF", fontSize: 11, marginTop: 8 }}>
                 Until you verify this code, your account remains unchanged.
               </Text>
@@ -784,8 +772,14 @@ export default function AccountTabScreen() {
                 ? "Change your email first to set a password"
                 : undefined
             }
-            isLast
             onPress={isOAuthUser ? undefined : handleChangePassword}
+          />
+          <ListItem
+            icon={Fingerprint}
+            title="Security"
+            subtitle="Fingerprint or face sign-in and two-step verification"
+            isLast
+            onPress={() => router.push("/screens/security")}
           />
         </AccordionItem>
 
@@ -992,7 +986,7 @@ export default function AccountTabScreen() {
           />
         </View>
 
-        <Text style={styles.versionText}>v.1.0 (22Logistics)</Text>
+        <Text style={styles.versionText}>v.1.1 (22Logistics)</Text>
       </ScrollView>
       {/* Reusable Modal Shell */}
       {activeModal && (

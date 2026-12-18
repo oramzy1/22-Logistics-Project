@@ -99,6 +99,7 @@ import * as AppleAuthentication from "expo-apple-authentication";
 import { AuthService } from "@/api/auth.service";
 import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "expo-router";
+import { offerBiometrics, useSignInFlow } from "@/hooks/useSignInFlow";
 import { showToast } from "@/app/utils/toast";
 import { Alert, Platform } from "react-native";
 import { useLoading } from "@/context/LoadingContext";
@@ -119,6 +120,7 @@ export function useOAuth({ appType, role }: OAuthOptions) {
   const { showLoading, hideLoading } = useLoading();
   const { setAuthData, refreshUser } = useAuth();
   const router = useRouter();
+  const { openTwoFactor } = useSignInFlow();
 
   // If a role was explicitly passed, we're on a registration screen
   const mode: "signin" | "register" = role ? "register" : "signin";
@@ -130,6 +132,7 @@ export function useOAuth({ appType, role }: OAuthOptions) {
   ) => {
     await setAuthData(token, user);
     await refreshUser();
+    if (mode === "signin") setTimeout(() => offerBiometrics(user).catch(() => {}), 1200);
 
     if (flags.needsLicenseUpload && appType === "driver-app") {
       // ← was: appType === 'user-app' - completely wrong, never matched
@@ -173,6 +176,7 @@ export function useOAuth({ appType, role }: OAuthOptions) {
         needsBusinessProfile: data.needsBusinessProfile ?? false,
       });
     } catch (err: any) {
+      if (openTwoFactor(err)) return;
       if (err.code === statusCodes.SIGN_IN_CANCELLED) return;
       if (err.code === statusCodes.IN_PROGRESS) return;
       if (err.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
@@ -221,6 +225,7 @@ export function useOAuth({ appType, role }: OAuthOptions) {
         needsBusinessProfile: data.needsBusinessProfile ?? false,
       });
     } catch (err: any) {
+      if (openTwoFactor(err)) return;
       if (err.code === "ERR_CANCELED") return;
       const message = err?.response?.data?.message || "Apple sign-in failed";
       showToast.error(message);

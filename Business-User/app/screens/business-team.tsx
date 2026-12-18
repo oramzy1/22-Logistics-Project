@@ -6,6 +6,7 @@ import { useFocusEffect } from "expo-router";
 import { Mail, Pencil, RefreshCw, Trash2, UserPlus, Users, PauseCircle, PlayCircle } from "lucide-react-native";
 import { Text } from "../../components/AppText";
 import { AppHeader } from "@/src/ui/AppHeader";
+import { AmountInput } from "@/src/ui/AmountInput";
 import { FormInput } from "@/src/ui/FormInput";
 import { PrimaryButton } from "@/src/ui/PrimaryButton";
 import { BusinessService, Member, MemberRole } from "@/api/business.service";
@@ -54,9 +55,8 @@ export default function BusinessTeamScreen() {
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
 
   const parseLimit = (): number | null | undefined => {
-    const raw = draft.limit.replace(/[,\s₦]/g, "");
-    if (!raw) return null;
-    const n = Number(raw);
+    if (!draft.limit) return null;
+    const n = Number(draft.limit);
     return Number.isFinite(n) && n > 0 ? n : undefined;
   };
 
@@ -74,7 +74,7 @@ export default function BusinessTeamScreen() {
       email: m.email,
       role: m.role,
       department: m.department ?? "",
-      limit: m.monthlyLimit ? String(m.monthlyLimit) : "",
+      limit: m.monthlyLimit ? String(Math.round(m.monthlyLimit)) : "",
     });
   };
 
@@ -212,12 +212,11 @@ export default function BusinessTeamScreen() {
           ))}
         </View>
       )}
-      <FormInput
+      <AmountInput
         label="Monthly spending limit (optional)"
         placeholder="No limit"
         value={draft.limit}
-        onChangeText={(v) => set({ limit: v.replace(/[^\d]/g, "") })}
-        keyboardType="number-pad"
+        onChange={(limit) => set({ limit })}
       />
       <View style={styles.actionRow}>
         <PrimaryButton

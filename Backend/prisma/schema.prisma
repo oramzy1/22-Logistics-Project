@@ -57,6 +57,43 @@ model User {
   TripMessages  TripMessages[]
   memberships   BusinessMember[] @relation("MemberUser")
   invitesSent   BusinessMember[] @relation("MemberInviter")
+  security      UserSecurity?
+  devices       TrustedDevice[]
+}
+
+// Two-step verification settings. Kept off User so ordinary user queries never load them.
+model UserSecurity {
+  userId          String    @id
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  emailEnabled    Boolean   @default(false)
+  totpEnabled     Boolean   @default(false)
+  totpSecret      String?   // encrypted
+  totpPending     String?   // encrypted, until the first code is confirmed
+  totpLastStep    Int?      // last code used, so it can't be used twice
+  recoveryCodes   String[]  // hashed
+  verifyEveryDays Int       @default(30) // 0 = every sign-in
+  emailCode       String?   // hashed
+  emailCodeExpiry DateTime?
+  failedAttempts  Int       @default(0)
+  lockedUntil     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+// A phone that passed two-step verification and/or uses fingerprint / face sign-in.
+model TrustedDevice {
+  id            String    @id @default(uuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String
+  platform      String
+  trustHash     String    @unique // hashed token: skips 2FA until verifyEveryDays is up
+  biometricHash String?   @unique // hashed token: signs in, kept behind fingerprint / face
+  verifiedAt    DateTime?
+  lastUsedAt    DateTime  @default(now())
+  createdAt     DateTime  @default(now())
+
+  @@index([userId])
 }
 
 model BusinessProfile {

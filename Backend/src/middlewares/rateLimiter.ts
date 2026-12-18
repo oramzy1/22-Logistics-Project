@@ -39,6 +39,19 @@ export const verifyCodeLimiter = rateLimit({
   },
 });
 
+// Two-step verification. Wrong codes are also limited per account (lib/twoFactor.ts).
+export const securitySendLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: { message: "Too many codes requested. Please try again later." },
+});
+
+export const securityCodeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  message: { message: "Too many attempts. Please try again later." },
+});
+
 export const registerLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour
   max: 5,

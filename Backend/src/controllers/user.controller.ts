@@ -10,6 +10,7 @@ import prisma from "../lib/prisma";
 import { isBusinessProfileComplete, staffCantOwnMessage, staffMembershipOf } from "../lib/business";
 import { AuthRequest } from "../middlewares/auth.middleware";
 import { validatePassword } from "../lib/password.validator";
+import { deleteSecurity, forgetDevices } from "../lib/twoFactor";
 
 const base_url = process.env.BASE_URL;
 
@@ -235,6 +236,7 @@ export const updateEmail = async (req: AuthRequest, res: Response) => {
         verificationExpiry: expiry,
       },
     });
+    await forgetDevices(user.id);
 
     try {
       await sendVerificationEmail(newEmail, code);
@@ -295,6 +297,7 @@ export const changePassword = async (req: AuthRequest, res: Response) => {
       where: { id: req.user!.id },
       data: { password: hashed },
     });
+    await forgetDevices(user.id);
 
     res.json({ message: "Password changed successfully" });
   } catch (error) {
@@ -381,6 +384,7 @@ export const deleteAccount = async (req: AuthRequest, res: Response) => {
       where: { OR: [{ customerId: req.user!.id }, { driverId: req.user!.id }] },
     });
 
+    await deleteSecurity(user.id);
     if (bookingCount > 0) {
       // Soft delete - anonymize, keep booking records
       await prisma.user.update({
@@ -754,6 +758,8 @@ export const confirmEmailChange = async (req: AuthRequest, res: Response) => {
         actionOtpExpiry: null,
       },
     });
+
+    await forgetDevices(user.id);
 
     // Force logout - they must re-login with new credentials
     res.json({

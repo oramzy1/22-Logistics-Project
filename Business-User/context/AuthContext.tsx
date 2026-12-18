@@ -8,6 +8,7 @@ import React, {
   useEffect,
   useState,
 } from "react";
+import { markSignedOut } from "@/src/utils/deviceAuth";
 import { socketService } from "@/api/socket.service";
 import {
   GoogleSignin,
@@ -120,6 +121,11 @@ useEffect(() => {
     });
   }, [clearAuthData]);
 
+  const signOut = useCallback(async () => {
+    markSignedOut();
+    await clearAuthData();
+  }, [clearAuthData]);
+
   // Fetch fresh data from API and sync to storage + state
   const refreshUser = useCallback(async () => {
     try {
@@ -165,7 +171,7 @@ useEffect(() => {
         updateUser,
         continueAsGuest,
         isGuest,
-        signOut: clearAuthData,
+        signOut,
       }}
     >
       {children}

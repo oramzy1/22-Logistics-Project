@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Text } from "../../components/AppText";
+import { OtpInput } from "@/src/ui/OtpInput";
 import { PrimaryButton } from "@/src/ui/PrimaryButton";
 import { showToast } from "../utils/toast";
 import {
@@ -58,16 +59,16 @@ export default function ResetPasswordScreen() {
   };
 
   // Step 2 - just advance to password entry (code verified on submit)
-  const handleCodeContinue = async () => {
+  const handleCodeContinue = async (entered = code) => {
     setError("");
-    if (code.trim().length !== 6)
+    if (entered.length !== 6)
       return setError("Please enter the 6-digit code.");
 
     setIsLoading(true);
     try {
       await AuthService.verifyResetCode(
         email.trim().toLowerCase(),
-        code.trim(),
+        entered,
       );
       setStep("newPassword"); // only advances on server confirmation
     } catch (err: any) {
@@ -167,27 +168,11 @@ export default function ResetPasswordScreen() {
                 .{"\n"}Check your inbox (and spam folder).
               </Text>
               <Text style={styles.label}>6-Digit Code</Text>
-              <View style={styles.inputContainer}>
-                <TextInput
-                  style={[
-                    styles.input,
-                    { letterSpacing: 6, fontSize: 18, fontWeight: "700" },
-                  ]}
-                  value={code}
-                  onChangeText={(t) =>
-                    setCode(t.replace(/\D/g, "").slice(0, 6))
-                  }
-                  placeholder="------"
-                  placeholderTextColor="#9CA3AF"
-                  keyboardType="number-pad"
-                  maxLength={6}
-                  autoFocus
-                />
-              </View>
+              <OtpInput value={code} onChange={setCode} onComplete={handleCodeContinue} error={!!error} />
               {error ? <Text style={styles.errorText}>{error}</Text> : null}
               <PrimaryButton
                 title="Continue"
-                onPress={handleCodeContinue}
+                onPress={() => handleCodeContinue()}
                 loading={isLoading}
                 disabled={isLoading}
                 marginTop

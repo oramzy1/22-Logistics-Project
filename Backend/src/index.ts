@@ -18,6 +18,7 @@ import supportRouter from "./routes/support.route";
 import adminRoutes from "./routes/admin.routes";
 import publicRoutes from "./routes/public.routes";
 import businessRoutes from "./routes/business.routes";
+import securityRoutes from "./routes/security.routes";
 import { checkTripDelays } from "./lib/tripDelayMonitor";
 import { startKeepAlive } from "./lib/keepAlive";
 import { runReminderCheck } from "./lib/reminderSchedule";
@@ -61,6 +62,7 @@ app.use("/api/support", supportRouter);
 app.use("/api/admin", adminRoutes);
 app.use("/api/public", publicRoutes);
 app.use("/api/business", businessRoutes);
+app.use("/api/security", securityRoutes);
 
 app.get("/health", (req, res) => {
   res.json({

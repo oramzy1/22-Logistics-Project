@@ -2,7 +2,7 @@
   "expo": {
     "name": "22-logistics_Driver",
     "slug": "22-Logistics-Driver",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "com.vendoramarketplace.logisticsdriver",
@@ -49,6 +49,14 @@
       "expo-web-browser",
       "expo-localization",
       "expo-notifications",
+      [
+        "expo-secure-store",
+        { "faceIDPermission": "Allow $(PRODUCT_NAME) to use Face ID to sign you in." }
+      ],
+      [
+        "expo-local-authentication",
+        { "faceIDPermission": "Allow $(PRODUCT_NAME) to use Face ID to sign you in." }
+      ],
       [
         "@react-native-google-signin/google-signin",
         {

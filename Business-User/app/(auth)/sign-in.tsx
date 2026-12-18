@@ -1,9 +1,10 @@
 import { AuthService } from "@/api/auth.service";
-import { useAuth } from "@/context/AuthContext";
+import { useSignInFlow } from "@/hooks/useSignInFlow";
+import { biometricName, biometricOwner, canUseBiometrics, takeSignedOutFlag } from "@/src/utils/deviceAuth";
 import { PrimaryButton } from "@/src/ui/PrimaryButton";
 import { useRouter } from "expo-router";
-import { Eye, EyeOff, Lock, Mail } from "lucide-react-native";
-import React, { useState } from "react";
+import { Fingerprint, Eye, EyeOff, Lock, Mail } from "lucide-react-native";
+import React, { useEffect, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -28,7 +29,19 @@ import { SocialButton } from "@/src/ui/SocialButtons";
 
 export default function SignInScreen() {
   const router = useRouter();
-  const { setAuthData, refreshUser } = useAuth();
+  const { finishSignIn, openTwoFactor, signInWithBiometrics } = useSignInFlow();
+  const [biometric, setBiometric] = useState<string | null>(null);
+
+  // Fingerprint / face sign-in, if this phone has it turned on.
+  useEffect(() => {
+    const justSignedOut = takeSignedOutFlag();
+    (async () => {
+      if (!canUseBiometrics() || !(await biometricOwner())) return;
+      setBiometric(await biometricName());
+      if (!justSignedOut) await signInWithBiometrics();
+    })().catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -74,13 +87,9 @@ export default function SignInScreen() {
         password,
         appType: "user-app",
       });
-      await setAuthData(data.token, data.user);
-      await refreshUser();
-      showToast.success("Login successful", "Welcome back.");
-      setTimeout(() => {
-        router.replace("/(tabs)");
-      }, 1000);
+      await finishSignIn(data);
     } catch (err: any) {
+      if (openTwoFactor(err)) return;
       const message = err?.response?.data?.message;
       console.error("Login error response:", err?.response);
       if (message === "Please verify your email first.") {
@@ -216,6 +225,13 @@ export default function SignInScreen() {
             marginTop
           />
 
+          {biometric && (
+            <TouchableOpacity style={styles.biometricBtn} onPress={signInWithBiometrics} accessibilityRole="button">
+              <Fingerprint size={20} color="#111827" />
+              <Text style={styles.biometricText}>Sign in with {biometric}</Text>
+            </TouchableOpacity>
+          )}
+
           <View style={styles.dividerContainer}>
             <View style={styles.line} />
             <Text style={styles.dividerText}>Or continue with</Text>
@@ -248,6 +264,11 @@ const styles = StyleSheet.create({
     height: 70,
     backgroundColor: "#0B1B2B",
   },
+  biometricBtn: {
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
+    height: 50, marginTop: 12, borderWidth: 1, borderColor: "#D1D5DB", borderRadius: 16,
+  },
+  biometricText: { fontSize: 14, fontWeight: "700", color: "#111827" },
   content: { flex: 1, padding: 24, paddingTop: 20, backgroundColor: "#FFF", 
     borderTopRightRadius: 20,
     borderTopLeftRadius: 20, },

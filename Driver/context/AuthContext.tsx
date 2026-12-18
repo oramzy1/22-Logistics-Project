@@ -9,6 +9,7 @@ import React, {
   useState,
 } from "react";
 import { socketService } from "@/api/socket.service";
+import { markSignedOut } from "@/src/utils/deviceAuth";
 import { GoogleSignin } from "@react-native-google-signin/google-signin";
 
 type Role = "INDIVIDUAL" | "BUSINESS" | "DRIVER" | "ADMIN" | null;
@@ -139,6 +140,11 @@ export function AuthProvider({
     setIsGuest(false);
   }, []);
 
+  const signOut = useCallback(async () => {
+    markSignedOut();
+    await clearAuthData();
+  }, [clearAuthData]);
+
   // Fetch fresh data from API and sync to storage + state
   const refreshUser = useCallback(async () => {
     setIsLoading(true);
@@ -205,7 +211,7 @@ export function AuthProvider({
         updateUser,
         continueAsGuest,
         isGuest,
-        signOut: clearAuthData,
+        signOut,
       }}
     >
       {children}
