@@ -10,7 +10,7 @@ export function buildSession(user: SessionUser) {
   const needsLicenseUpload = user.role === "DRIVER" && !user.driverProfile?.licenseImageUrl;
   const needsBusinessProfile = user.role === "BUSINESS" && !user.businessProfile;
   return {
-    token: signAuthToken({ id: user.id, role: user.role }, "1d"),
+    token: signAuthToken({ id: user.id, role: user.role }, user.role === "ADMIN" ? "8h" : "1d"),
     needsProfileCompletion: needsLicenseUpload || needsBusinessProfile,
     needsLicenseUpload,
     needsBusinessProfile,
@@ -32,6 +32,7 @@ export function buildSession(user: SessionUser) {
 
 /** Each app only signs in its own kind of account; null when allowed. */
 export function wrongAppMessage(role: string, appType: unknown): string | null {
+  if (appType === "admin-dashboard" && role !== "ADMIN") return "This account is not an admin account.";
   if (appType === "driver-app" && role !== "DRIVER")
     return "This account is not a driver account. Please use the correct app.";
   if (appType === "user-app" && role === "DRIVER") return "Driver accounts must use the Driver app to sign in.";

@@ -1,89 +1,158 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '@/lib/auth';
-import { Button } from '@/components/ui/button';
-import { toast } from 'sonner';
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { CodeEntry, SixDigits } from "@/components/CodeEntry";
+import { LabeledInput, NewPasswordFields, PasswordInput } from "@/components/PasswordFields";
+import { ApiError } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { Challenge, isPasswordValid, security } from "@/lib/security";
+
+type Step = "password" | "code" | "forgot" | "reset";
+const TITLES: Record<Step, [string, string]> = {
+  password: ["Admin sign in", "Enter your credentials to continue"],
+  code: ["Two-step verification", "Confirm it is you"],
+  forgot: ["Forgot password", "We will email you a code to set a new password"],
+  reset: ["Set a new password", "Enter the code we emailed you"],
+};
 
 const Login = () => {
-  const { login } = useAuth();
+  const { login, completeSignIn } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [show, setShow] = useState(false);
+  const [step, setStep] = useState<Step>("password");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [challenge, setChallenge] = useState<Challenge | null>(null);
+  const [code, setCode] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const home = () => navigate("/", { replace: true });
+  const go = (next: Step) => {
+    setCode("");
+    setNewPassword("");
+    setConfirm("");
+    setStep(next);
+  };
+
+  const run = (fn: () => Promise<void>) => async (e?: React.SyntheticEvent) => {
+    e?.preventDefault();
     setLoading(true);
     try {
-      await login(email, password);
-      navigate('/', { replace: true });
+      await fn();
     } catch (err) {
-      toast.error(err instanceof Error && err.message ? err.message : 'Login failed');
+      toast.error((err as Error).message || "Something went wrong. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
-  const input = "h-10 w-full px-3 rounded-md border border-border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring/40";
+  const signIn = run(async () => {
+    try {
+      await login(email, password);
+      home();
+    } catch (err) {
+      if (!(err instanceof ApiError) || err.data.code !== "TWO_FACTOR_REQUIRED") throw err;
+      setChallenge(err.data as unknown as Challenge);
+      go("code");
+    }
+  });
+
+  const verify = async (value: string) => {
+    if (!challenge) return;
+    try {
+      completeSignIn(await security.verifySignIn(challenge.challengeToken, value));
+      home();
+    } catch (err) {
+      if (err instanceof ApiError && err.data.code === "CHALLENGE_EXPIRED") {
+        toast.info("That sign-in took too long. Please sign in again.");
+        go("password");
+      }
+      throw err;
+    }
+  };
+
+  const requestReset = run(async () => {
+    await security.forgotPassword(email);
+    toast.success("If that email has an account, a code is on its way.");
+    go("reset");
+  });
+
+  const reset = run(async () => {
+    if (code.length !== 6) throw new Error("Please enter the 6-digit code");
+    if (!isPasswordValid(newPassword)) throw new Error("The new password does not meet the requirements");
+    if (newPassword !== confirm) throw new Error("The passwords do not match");
+    await security.resetPassword(email, code, newPassword);
+    toast.success("Password changed. Please sign in.");
+    setPassword("");
+    go("password");
+  });
+
+  const submit = (label: string) => (
+    <Button type="submit" className="w-full" disabled={loading}>
+      {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{label}
+    </Button>
+  );
+  const link = (label: string, onClick: () => void) => (
+    <button type="button" disabled={loading} onClick={onClick} className="block mx-auto text-sm text-muted-foreground underline hover:text-foreground">
+      {label}
+    </button>
+  );
+  const emailField = (
+    <LabeledInput label="Email" type="email" required autoComplete="email" value={email}
+      onChange={(e) => setEmail(e.target.value)} placeholder="admin@22logistics.com" />
+  );
+  const [title, subtitle] = TITLES[step];
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
-      <div className="w-full max-w-sm">
-        {/* <div className="flex items-center gap-2 justify-center mb-8">
-          <div className="h-9 w-9 rounded-md bg-warning flex items-center justify-center text-warning-foreground font-bold">ZZ</div>
-          <span className="text-xl font-semibold">22-Logistics</span>
-        </div> */}
-
-        <div className="bg-surface border border-border rounded-xl p-6 space-y-5">
-          <div>
-            <h1 className="text-xl font-semibold">Admin sign in</h1>
-            <p className="text-sm text-muted-foreground mt-1">Enter your credentials to continue</p>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium">Email</label>
-              <input
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                className={input}
-                placeholder="admin@22logistics.com"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium">Password</label>
-              <div className="relative">
-                <input
-                  type={show ? 'text' : 'password'}
-                  required
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={e => setPassword(e.target.value)}
-                  className={`${input} pr-10`}
-                  placeholder="••••••••"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShow(s => !s)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                >
-                  {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-            </div>
-
-            <Button type="submit" className="w-full" disabled={loading}>
-              {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Sign in
-            </Button>
-          </form>
+      <div className="w-full max-w-sm bg-surface border border-border rounded-xl p-6 space-y-5">
+        <div>
+          <h1 className="text-xl font-semibold">{title}</h1>
+          <p className="text-sm text-muted-foreground mt-1">{subtitle}</p>
         </div>
+
+        {step === "password" && (
+          <form onSubmit={signIn} className="space-y-4">
+            {emailField}
+            <PasswordInput label="Password" autoComplete="current-password" value={password} onChange={setPassword} />
+            {submit("Sign in")}
+            {link("Forgot password?", () => go("forgot"))}
+          </form>
+        )}
+
+        {step === "code" && challenge && (
+          <>
+            <CodeEntry
+              methods={challenge.methods}
+              email={challenge.email}
+              sendEmailCode={() => security.sendSignInCode(challenge.challengeToken)}
+              onSubmit={verify}
+            />
+            {link("Back to sign in", () => go("password"))}
+          </>
+        )}
+
+        {step === "forgot" && (
+          <form onSubmit={requestReset} className="space-y-4">
+            {emailField}
+            {submit("Send code")}
+            {link("Back to sign in", () => go("password"))}
+          </form>
+        )}
+
+        {step === "reset" && (
+          <form onSubmit={reset} className="space-y-4">
+            <p className="text-sm text-muted-foreground">Sent to {email}. The code is valid for 15 minutes.</p>
+            <SixDigits value={code} onChange={setCode} />
+            <NewPasswordFields password={newPassword} confirm={confirm} onPassword={setNewPassword} onConfirm={setConfirm} />
+            {submit("Change password")}
+            {link("Send a new code", () => requestReset())}
+            {link("Back to sign in", () => go("password"))}
+          </form>
+        )}
       </div>
     </div>
   );

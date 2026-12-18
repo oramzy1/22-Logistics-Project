@@ -1,13 +1,14 @@
 import { AuthService } from "@/api/auth.service";
 import { useSignInFlow } from "@/hooks/useSignInFlow";
-import { biometricName, biometricOwner, canUseBiometrics, takeSignedOutFlag } from "@/src/utils/deviceAuth";
+import { SavedAccounts } from "@/src/ui/SavedAccounts";
 import { PrimaryButton } from "@/src/ui/PrimaryButton";
 import { useRouter } from "expo-router";
-import { Fingerprint, Eye, EyeOff, Lock, Mail } from "lucide-react-native";
-import React, { useEffect, useState } from "react";
+import { Eye, EyeOff, Lock, Mail } from "lucide-react-native";
+import React, { useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
+  ScrollView,
   StyleSheet,
   TextInput,
   TouchableOpacity,
@@ -29,19 +30,7 @@ import { SocialButton } from "@/src/ui/SocialButtons";
 
 export default function SignInScreen() {
   const router = useRouter();
-  const { finishSignIn, openTwoFactor, signInWithBiometrics } = useSignInFlow();
-  const [biometric, setBiometric] = useState<string | null>(null);
-
-  // Fingerprint / face sign-in, if this phone has it turned on.
-  useEffect(() => {
-    const justSignedOut = takeSignedOutFlag();
-    (async () => {
-      if (!canUseBiometrics() || !(await biometricOwner())) return;
-      setBiometric(await biometricName());
-      if (!justSignedOut) await signInWithBiometrics();
-    })().catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const { finishSignIn, openTwoFactor } = useSignInFlow();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -142,11 +131,14 @@ export default function SignInScreen() {
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={{ flex: 1 }}
       >
+        <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" bounces={false}>
         <View style={styles.content}>
           <Text style={styles.title}>Welcome Back</Text>
           <Text style={styles.subtitle}>
             Enter your details to continue your car rental journey.
           </Text>
+
+          <SavedAccounts />
 
           <Text style={styles.label}>Email</Text>
           <Animated.View style={[styles.inputContainer, emailAnimatedStyle]}>
@@ -222,13 +214,6 @@ export default function SignInScreen() {
             marginTop
           />
 
-          {biometric && (
-            <TouchableOpacity style={styles.biometricBtn} onPress={signInWithBiometrics} accessibilityRole="button">
-              <Fingerprint size={20} color="#111827" />
-              <Text style={styles.biometricText}>Sign in with {biometric}</Text>
-            </TouchableOpacity>
-          )}
-
           <View style={styles.dividerContainer}>
             <View style={styles.line} />
             <Text style={styles.dividerText}>Or continue with</Text>
@@ -250,6 +235,7 @@ export default function SignInScreen() {
             </Text>
           </TouchableOpacity>
         </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -263,18 +249,13 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 20,
     borderBottomRightRadius: 20,
   },
-  biometricBtn: {
-    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
-    height: 50, marginTop: 12, borderWidth: 1, borderColor: "#D1D5DB", borderRadius: 16,
-  },
-  biometricText: { fontSize: 14, fontWeight: "700", color: "#111827" },
-  content: { flex: 1, padding: 24, paddingTop: 20 },
+  content: { flexGrow: 1, padding: 24, paddingTop: 20 },
   title: { fontSize: 24, fontWeight: "700", color: "#111827", marginBottom: 8 },
   subtitle: {
     fontSize: 15,
     color: "#6B7280",
     fontWeight: "500",
-    marginBottom: 40,
+    marginBottom: 24,
   },
   label: { fontSize: 13, fontWeight: "600", color: "#374151", marginBottom: 8 },
   inputContainer: {

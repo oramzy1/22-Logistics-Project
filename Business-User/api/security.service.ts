@@ -3,7 +3,7 @@ import apiClient from "./api";
 export const APP_TYPE = "user-app" as const;
 
 export type TwoFactorMethod = "email" | "totp";
-export type DeviceInfo = { trustToken?: string; name: string; platform: string };
+export type DeviceInfo = { trustToken?: string | string[]; name: string; platform: string };
 export type SecuritySettings = {
   email: boolean;
   totp: boolean;

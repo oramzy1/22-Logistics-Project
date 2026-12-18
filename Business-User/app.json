@@ -25,6 +25,7 @@
         "monochromeImage": "./assets/images/icon.png"
       },
       "edgeToEdgeEnabled": true,
+      "allowBackup": false,
       "predictiveBackGestureEnabled": false,
       "package": "com.vendoramarketplace.logistics",
       "googleServicesFile": "./google-services.json",
@@ -36,13 +37,18 @@
     },
     "plugins": [
       "expo-router",
+      "./plugins/withCleanSplash",
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 200,
+          "image": "./assets/images/22LogisticsLogo.png",
+          "imageWidth": 141,
           "resizeMode": "contain",
-          "backgroundColor": "#F9F6F0"
+          "backgroundColor": "#F9F6F0",
+          "dark": {
+            "image": "./assets/images/22LogisticsLogo-dark.png",
+            "backgroundColor": "#121212"
+          }
         }
       ],
       "@react-native-community/datetimepicker",

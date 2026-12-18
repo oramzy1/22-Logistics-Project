@@ -1,85 +1,35 @@
 import { useAuth } from "@/context/AuthContext";
+import { BrandSplash } from "@/src/ui/BrandSplash";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Image, StyleSheet, View } from "react-native";
-import * as ExpoSplash from "expo-splash-screen";
+import { useEffect, useState } from "react";
 
-export default function SplashScreen() {
+// How long the logo stays up at least.
+const MIN_LOGO_MS = 1500;
+
+export default function StartScreen() {
   const router = useRouter();
   const { isLoading, isAuthenticated } = useAuth();
   const [minDelayDone, setMinDelayDone] = useState(false);
 
-
-    useEffect(() => {
-    const t = setTimeout(() => setMinDelayDone(true), 2000);
+  useEffect(() => {
+    const t = setTimeout(() => setMinDelayDone(true), MIN_LOGO_MS);
     return () => clearTimeout(t);
   }, []);
-
 
   useEffect(() => {
     if (isLoading || !minDelayDone) return;
 
     const navigate = async () => {
-      try {
-        const hasLaunched = await AsyncStorage.getItem("hasLaunched");
-        const token = await AsyncStorage.getItem("token");
-        console.log("hasLaunched:", hasLaunched);
-        console.log("isAuthenticated:", isAuthenticated);
-
-        if (!hasLaunched) {
-          router.replace("/(auth)/onboarding");
-        } else if (!isAuthenticated) {
-          router.replace("/(auth)/sign-in");
-        } else {
-          router.replace("/(tabs)");
-        }
-        // setTimeout(() => {
-        // }, 3000);
-      } catch (error) {
-        console.error("Navigation error:", error);
-        router.replace("/(auth)/onboarding");
-      }
+      if (isAuthenticated) return router.replace("/(tabs)");
+      // Set once onboarding is finished or skipped. Cleared when the app is
+      // uninstalled, because android.allowBackup is off in app.json.
+      const hasLaunched = await AsyncStorage.getItem("hasLaunched").catch(() => null);
+      router.replace(hasLaunched ? "/(auth)/sign-in" : "/(auth)/onboarding");
     };
 
     navigate();
-  }, [isLoading, isAuthenticated, minDelayDone]);
+  }, [isLoading, isAuthenticated, minDelayDone, router]);
 
-  const ready = !isLoading && minDelayDone;
-
-
-  return (
-    <View style={styles.container} onLayout={() => ExpoSplash.hideAsync().catch(() => {})}>
-      <Image
-        source={require("../assets/images/22LogisticsLogo.png")}
-        style={styles.logo}
-        resizeMode="contain"
-      />
-      {/* Spinner fades in only if auth is taking longer than the splash */}
-      {!ready && (
-        <ActivityIndicator
-          size="small"
-          color="#E4C77B"
-          style={styles.spinner}
-        />
-      )}
-    </View>
-  );
+  return <BrandSplash />;
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#F9F6F0",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  logo: {
-    width: 250,
-    height: 130,
-  },
-  spinner: {
-    position: "absolute",
-    bottom: 80,
-  },
-});

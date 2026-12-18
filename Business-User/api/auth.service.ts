@@ -1,4 +1,4 @@
-import { getTrustToken } from "@/src/utils/deviceAuth";
+import { allTrustTokens } from "@/src/utils/deviceAuth";
 import apiClient from "./api";
 
 export const AuthService = {
@@ -15,7 +15,7 @@ export const AuthService = {
   },
 
   login: async (credentials: { email: string; password: string; appType: 'user-app' | 'driver-app' }) => {
-    const response = await apiClient.post("/auth/login", { ...credentials, trustToken: await getTrustToken() });
+    const response = await apiClient.post("/auth/login", { ...credentials, trustToken: await allTrustTokens() });
     return response.data;
   },
 
@@ -52,12 +52,12 @@ verifyResetCode: async (email: string, code: string) => {
 },
 
 googleAuth: async (data: { idToken: string; appType: string, role: any, mode: string }) => {
-  const response = await apiClient.post('/auth/google', { ...data, trustToken: await getTrustToken() });
+  const response = await apiClient.post('/auth/google', { ...data, trustToken: await allTrustTokens() });
   return response.data;
 },
 
 appleAuth: async (data: { identityToken: string; fullName: any; appType: string, role: any, mode: string }) => {
-  const response = await apiClient.post('/auth/apple', { ...data, trustToken: await getTrustToken() });
+  const response = await apiClient.post('/auth/apple', { ...data, trustToken: await allTrustTokens() });
   return response.data;
 },
 };

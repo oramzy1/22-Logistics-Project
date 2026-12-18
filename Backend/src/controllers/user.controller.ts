@@ -178,6 +178,7 @@ export const getMe = async (req: AuthRequest, res: Response) => {
 export const updateProfile = async (req: AuthRequest, res: Response) => {
   try {
     const { name, phone } = req.body;
+    if (name !== undefined && !String(name).trim()) return res.status(400).json({ message: "Please enter your name" });
     const user = await prisma.user.update({
       where: { id: req.user!.id },
       data: { name, phone },

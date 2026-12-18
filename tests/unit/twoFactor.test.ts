@@ -14,6 +14,7 @@ const matches = (row: Record<string, any>, where: Record<string, any>): boolean 
     const v = row[k];
     if (c === null || typeof c !== 'object') return v === c;
     if ('has' in c) return v.includes(c.has);
+    if ('in' in c) return c.in.includes(v);
     if (v === null || v === undefined) return false;
     if ('lt' in c) return v < c.lt;
     if ('lte' in c) return v <= c.lte;
@@ -183,6 +184,19 @@ describe('when a code is asked for at sign-in', () => {
     h.row = { ...blank('u1'), emailEnabled: true };
     const { trustToken } = await rememberDevice('someone-else', {}, { verified: true });
     expect(await twoFactorChallenge(user, trustToken)).not.toBeNull();
+  });
+
+  it('finds the right account on a phone shared by several', async () => {
+    h.row = { ...blank('u1'), emailEnabled: true };
+    const other = (await rememberDevice('u2', {}, { verified: true })).trustToken;
+    const mine = (await rememberDevice('u1', { trustToken: [other] }, { verified: true })).trustToken;
+    expect(mine).not.toBe(other);
+    expect(await twoFactorChallenge(user, [other])).not.toBeNull();
+    expect(await twoFactorChallenge(user, [other, mine])).toBeNull();
+    // Verifying again keeps this account's own token and adds no second phone
+    expect((await rememberDevice('u1', { trustToken: [mine, other] }, { verified: true })).trustToken).toBe(mine);
+    expect(h.devices).toHaveLength(2);
+    expect(await twoFactorChallenge(user, [null, {}, ''])).not.toBeNull();
   });
 
   it('turning on fingerprint sign-in does not count as passing it', async () => {

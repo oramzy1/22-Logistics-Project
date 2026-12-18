@@ -18,6 +18,11 @@ import {
   CheckCircle2,
 } from "lucide-react";
 
+import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+
+const LEGACY_DONE_KEY = "22logistics_walkthrough_done";
+
 // ─── Types ───────────────────────────────────────────────────────────────────
 
 interface WalkthroughStep {
@@ -36,8 +41,8 @@ interface WalkthroughStep {
 interface AdminWalkthroughProps {
   /** Called when the user dismisses or completes the tour */
   onComplete?: () => void;
-  /** Storage key for persisting completion state */
-  storageKey?: string;
+  /** Opened by hand from Settings, whether or not it was seen before */
+  replay?: boolean;
 }
 
 // ─── Step Definitions ────────────────────────────────────────────────────────
@@ -192,7 +197,7 @@ const STEPS: WalkthroughStep[] = [
     title: "Settings",
     description: "Configure pricing, notifications, and security preferences.",
     detail:
-      "The Trip & Pricing section lets you set rates for 3h, 6h, 10h, Airport, Multi-day, and all extension tiers - changes save to the database via the Save Changes button. Notification toggles control which alert types appear in the admin panel (stored in localStorage). The Security section exposes session timeout and 2FA options.",
+      "The Trip & Pricing section lets you set rates for 3h, 6h, 10h, Airport, Multi-day, and all extension tiers - changes save to the database via the Save Changes button. Notification toggles control which alert types appear in the admin panel (stored in localStorage). The Security section has the session timeout, this tour, and a link to your own profile, password and two-step verification.",
     icon: <Settings size={28} />,
     selector: 'a[href="/settings"]',
     position: "sidebar",
@@ -733,23 +738,51 @@ function WalkthroughCard({
 
 export function AdminWalkthrough({
   onComplete,
-  storageKey = "22logistics_walkthrough_done",
+  replay = false,
 }: AdminWalkthroughProps) {
+  const { user } = useAuth();
+  const userId = user?.id;
   const [active, setActive] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
   const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
   const [mounted, setMounted] = useState(false);
   const animFrameRef = useRef<number>();
 
-  // Check if already completed
+  // Shown by itself once per admin, on any browser or computer. The server
+  // remembers; the browser copy only saves asking again.
   useEffect(() => {
-    const done = localStorage.getItem(storageKey);
-    if (!done) {
-      // Delay slightly so the app has rendered
-      const t = setTimeout(() => setActive(true), 800);
-      return () => clearTimeout(t);
+    if (replay) return setActive(true);
+    if (!userId) return;
+    const seenKey = `22logistics_tour_seen:${userId}`;
+    if (localStorage.getItem(seenKey)) return;
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const markSeen = () =>
+      api.post("/admin/tour", {}).then(() => localStorage.setItem(seenKey, "true"), () => {});
+
+    // Finished on this browser before the server kept track
+    if (localStorage.getItem(LEGACY_DONE_KEY)) {
+      markSeen();
+      return;
     }
-  }, [storageKey]);
+    api.get<{ seen: boolean }>("/admin/tour").then(
+      ({ seen }) => {
+        if (cancelled) return;
+        if (seen) return localStorage.setItem(seenKey, "true");
+        // Give the page a moment to appear. Counts as seen once it opens.
+        timer = setTimeout(() => {
+          setActive(true);
+          markSeen();
+        }, 800);
+      },
+      () => {}, // Can't tell, so don't risk repeating it
+    );
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [replay, userId]);
 
   useEffect(() => {
     setMounted(true);
@@ -810,7 +843,6 @@ export function AdminWalkthrough({
   };
 
   const handleComplete = () => {
-    localStorage.setItem(storageKey, "true");
     setActive(false);
     onComplete?.();
   };
@@ -905,24 +937,13 @@ export function AdminWalkthrough({
 
 // ─── Trigger Button (for Settings / Help menu) ────────────────────────────────
 
-export function WalkthroughTrigger({
-  storageKey = "22logistics_walkthrough_done",
-  className,
-}: {
-  storageKey?: string;
-  className?: string;
-}) {
+export function WalkthroughTrigger({ className }: { className?: string }) {
   const [show, setShow] = useState(false);
-
-  const handleStart = () => {
-    localStorage.removeItem(storageKey);
-    setShow(true);
-  };
 
   return (
     <>
       <button
-        onClick={handleStart}
+        onClick={() => setShow(true)}
         className={className}
         style={{
           display: "inline-flex",
@@ -953,7 +974,7 @@ export function WalkthroughTrigger({
       </button>
       {show && (
         <AdminWalkthrough
-          storageKey={storageKey}
+          replay
           onComplete={() => setShow(false)}
         />
       )}

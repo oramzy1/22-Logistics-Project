@@ -6,16 +6,15 @@ import { SecurityService } from "@/api/security.service";
 import { showToast } from "@/app/utils/toast";
 import { useAuth } from "@/context/AuthContext";
 import {
-  biometricName, biometricOwner, canUseBiometrics, clearBiometrics, getTrustToken, readBiometricToken,
-  saveTrustToken, setAskedAboutBiometrics, turnOnBiometrics, wasAskedAboutBiometrics,
+  biometricName, canUseBiometrics, forgetAccount, getTrustToken, readBiometricToken, refreshSavedAccount, saveTrustToken,
+  savedAccounts, setAskedAboutBiometrics, turnOnBiometrics, wasAskedAboutBiometrics,
 } from "@/src/utils/deviceAuth";
-
-type SignedInUser = { id: string; name: string };
+import type { AccountUser, SavedAccount } from "@/src/utils/savedAccounts";
 
 /** Offers fingerprint / face sign-in once per account on this phone. */
-export async function offerBiometrics(user: SignedInUser) {
+export async function offerBiometrics(user: AccountUser) {
   if (!canUseBiometrics() || (await wasAskedAboutBiometrics(user.id))) return;
-  if ((await biometricOwner())?.id === user.id) return;
+  if ((await savedAccounts()).some((a) => a.id === user.id)) return;
   const name = await biometricName();
   await setAskedAboutBiometrics(user.id);
   Alert.alert(
@@ -43,7 +42,8 @@ export function useSignInFlow() {
 
   const finishSignIn = useCallback(
     async (data: any) => {
-      await saveTrustToken(data.trustToken);
+      await saveTrustToken(data.user.id, data.trustToken);
+      await refreshSavedAccount(data.user);
       await setAuthData(data.token, data.user);
       await refreshUser();
       showToast.success("Login successful", "Welcome back.");
@@ -67,23 +67,23 @@ export function useSignInFlow() {
     [router],
   );
 
-  const signInWithBiometrics = useCallback(async () => {
+  const signInWithBiometrics = useCallback(async (account: SavedAccount) => {
     let token: string | null;
     try {
-      token = await readBiometricToken();
+      token = await readBiometricToken(account);
     } catch {
       return; // cancelled
     }
     if (!token) {
-      await clearBiometrics();
+      await forgetAccount(account.id);
       showToast.info("Please sign in with your password", "The fingerprint or face on this phone has changed.");
       return;
     }
     try {
-      await finishSignIn(await SecurityService.biometricSignIn(token, await getTrustToken()));
+      await finishSignIn(await SecurityService.biometricSignIn(token, await getTrustToken(account.id)));
     } catch (err: any) {
       if (openTwoFactor(err)) return;
-      if (err?.response?.data?.code === "BIOMETRIC_REVOKED") await clearBiometrics();
+      if (err?.response?.data?.code === "BIOMETRIC_REVOKED") await forgetAccount(account.id);
       showToast.error("Could not sign in", err?.response?.data?.message ?? "Please check your connection and try again.");
     }
   }, [finishSignIn, openTwoFactor]);

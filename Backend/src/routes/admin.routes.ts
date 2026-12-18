@@ -38,8 +38,14 @@ import {
   assignDriverToBooking,
   getAvailableDrivers,
 } from "../controllers/driver.controller";
+import {
+  confirmAdminEmailChange,
+  getTourSeen,
+  markTourSeen,
+  requestAdminEmailChange,
+} from "../controllers/adminAccount.controller";
 import { authenticate, authorize } from "../middlewares/auth.middleware";
-import { loginLimiter } from "../middlewares/rateLimiter";
+import { loginLimiter, securitySendLimiter, verifyCodeLimiter } from "../middlewares/rateLimiter";
 import { getStopDemographics } from "../controllers/stops.controller";
 
 const router = Router();
@@ -53,6 +59,12 @@ router.get("/public/service-areas", getPublicServiceAreas);
 
 // All routes below require admin JWT
 router.use(authenticate, authorize(["ADMIN"]));
+
+// Own account
+router.get("/tour", getTourSeen);
+router.post("/tour", markTourSeen);
+router.post("/account/email", securitySendLimiter, requestAdminEmailChange);
+router.post("/account/email/confirm", verifyCodeLimiter, confirmAdminEmailChange);
 
 // Dashboard
 router.get("/dashboard", getDashboardStats);

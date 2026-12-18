@@ -8,8 +8,8 @@ import { securityCodeLimiter, securitySendLimiter } from "../middlewares/rateLim
 
 const router = Router();
 
-// App accounts only: the admin dashboard has its own sign-in, without 2FA.
-router.use(authenticate, authorize(["INDIVIDUAL", "BUSINESS", "DRIVER"]));
+// Fingerprint / face sign-in is for the phone apps only, not admins.
+router.use(authenticate, authorize(["INDIVIDUAL", "BUSINESS", "DRIVER", "ADMIN"]));
 
 router.get("/", getSecuritySettings);
 router.post("/code", securitySendLimiter, sendSettingsCode);
@@ -19,7 +19,7 @@ router.post("/totp/confirm", securityCodeLimiter, confirmTotp);
 router.post("/disable", securityCodeLimiter, disableMethod);
 router.post("/recovery-codes", securityCodeLimiter, regenerateRecoveryCodes);
 router.patch("/verify-every", setVerifyEvery);
-router.post("/biometric/enable", securityCodeLimiter, enableBiometric);
+router.post("/biometric/enable", authorize(["INDIVIDUAL", "BUSINESS", "DRIVER"]), securityCodeLimiter, enableBiometric);
 router.post("/biometric/disable", disableBiometric);
 router.delete("/devices/:id", removeDevice);
 

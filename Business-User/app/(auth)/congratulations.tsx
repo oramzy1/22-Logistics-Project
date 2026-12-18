@@ -1,9 +1,10 @@
-import React, { useRef, useEffect } from 'react';
+import React from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '../../components/AppText';
-import LottieView from 'lottie-react-native'; 
+import LottieView from 'lottie-react-native';
+import { Confetti } from '@/src/ui/Confetti';
 
 export default function CongratulationsScreen() {
   const router = useRouter();
@@ -16,9 +17,7 @@ export default function CongratulationsScreen() {
         <Text style={styles.subtitle}>Account Created <Text style={styles.successText}>Successfully</Text></Text>
 
         <View style={styles.lottieContainer}>
-           {/* Replace this View with LottieView once package is installed */}
-           <LottieView source={require('../../assets/animations/confetti.json')} autoPlay loop={false} style={{ width: 200, height: 200 }} />
-           {/* <Text style={{fontSize: 80}}>🎉</Text>  */}
+          <LottieView source={require('../../assets/animations/Done_tick.json')} autoPlay loop={false} style={{ width: 180, height: 180 }} />
         </View>
 
         <Text style={styles.description}>
@@ -29,6 +28,7 @@ export default function CongratulationsScreen() {
            <Text style={styles.proceedBtnText}>Proceed to Sign in</Text>
         </TouchableOpacity>
       </View>
+      <Confetti />
     </SafeAreaView>
   );
 }

@@ -17,7 +17,7 @@ import { OtpInput } from "@/src/ui/OtpInput";
 import { PrimaryButton } from "@/src/ui/PrimaryButton";
 import { useAppTheme } from "@/src/ui/useAppTheme";
 import {
-  biometricName, biometricOwner, canUseBiometrics, clearBiometrics, getTrustToken, saveTrustToken, thisDevice,
+  biometricName, canUseBiometrics, forgetAccount, getTrustToken, savedAccounts, saveTrustToken, thisDevice,
   turnOffBiometrics, turnOnBiometrics,
 } from "@/src/utils/deviceAuth";
 import { showToast } from "../utils/toast";
@@ -33,6 +33,7 @@ type Flow =
 export default function SecurityScreen() {
   const { colors } = useAppTheme();
   const { user } = useAuth();
+  const userId = user?.id ?? "";
   const [settings, setSettings] = useState<SecuritySettings | null>(null);
   const [failed, setFailed] = useState(false);
   const [bio, setBio] = useState({ available: false, name: "Fingerprint", on: false });
@@ -43,21 +44,22 @@ export default function SecurityScreen() {
   const [copied, setCopied] = useState(false);
 
   const load = useCallback(async () => {
+    if (!userId) return;
     try {
-      const s = await SecurityService.get(await getTrustToken());
-      const owner = await biometricOwner();
+      const s = await SecurityService.get(await getTrustToken(userId));
+      const saved = await savedAccounts();
       setSettings(s);
       setFailed(false);
       setBio({
         available: canUseBiometrics(),
         name: await biometricName(),
         // Both this phone and the server must still hold their half.
-        on: !!owner && owner.id === user?.id && s.devices.some((d) => d.current && d.biometric),
+        on: saved.some((a) => a.id === userId) && s.devices.some((d) => d.current && d.biometric),
       });
     } catch {
       setFailed(true);
     }
-  }, [user?.id]);
+  }, [userId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -81,7 +83,7 @@ export default function SecurityScreen() {
       step: "code",
       title: on ? "Turn On Email Codes" : "Turn Off Email Codes",
       run: async (code) => {
-        if (on) await saveTrustToken((await SecurityService.enableEmail(code, await thisDevice())).trustToken);
+        if (on) await saveTrustToken(userId, (await SecurityService.enableEmail(code, await thisDevice(userId))).trustToken);
         else await SecurityService.disable("email", code);
         await done(on ? "Email codes are on" : "Email codes are off");
       },
@@ -108,8 +110,8 @@ export default function SecurityScreen() {
     if (code.length !== 6) return setSetupError("Please enter the 6-digit code.");
     setBusy(true);
     try {
-      const res = await SecurityService.confirmTotp(code, await thisDevice());
-      await saveTrustToken(res.trustToken);
+      const res = await SecurityService.confirmTotp(code, await thisDevice(userId));
+      await saveTrustToken(userId, res.trustToken);
       setFlow({ step: "recovery", codes: res.recoveryCodes });
       await load();
     } catch (e) {
@@ -133,13 +135,12 @@ export default function SecurityScreen() {
 
   const toggleBiometrics = async (on: boolean) => {
     if (!user || busy) return;
-    const owner = { id: user.id, name: user.name };
     setBusy(true);
     try {
       if (!on) {
-        await turnOffBiometrics();
+        await turnOffBiometrics(userId);
         await done(`${bio.name} sign-in is off`);
-      } else if (await turnOnBiometrics(owner)) {
+      } else if (await turnOnBiometrics(user)) {
         await done(`${bio.name} sign-in is on`);
       }
     } catch (e: any) {
@@ -149,7 +150,7 @@ export default function SecurityScreen() {
           step: "code",
           title: "Confirm It Is You",
           run: async (code) => {
-            if (await turnOnBiometrics(owner, code)) await done(`${bio.name} sign-in is on`);
+            if (await turnOnBiometrics(user, code)) await done(`${bio.name} sign-in is on`);
             else setFlow(null);
           },
         });
@@ -182,7 +183,7 @@ export default function SecurityScreen() {
           onPress: async () => {
             try {
               await SecurityService.removeDevice(d.id);
-              if (d.current) await clearBiometrics();
+              if (d.current) await forgetAccount(userId);
               await load();
             } catch (e) {
               showToast.error("Could not remove", errorText(e));
@@ -240,7 +241,7 @@ export default function SecurityScreen() {
               Fingerprint,
               `Sign in with ${bio.name}`,
               bio.available || bio.on
-                ? "Use this instead of typing your password."
+                ? "Use this instead of typing your password. Your name then shows on this phone's sign-in screen."
                 : "Set up a fingerprint or face in your phone's settings first.",
               bio.on,
               toggleBiometrics,

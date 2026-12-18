@@ -14,6 +14,7 @@ import Users from "./pages/Users";
 import Payment from "./pages/Payment";
 import Support from "./pages/Support";
 import Settings from "./pages/Settings";
+import Account from "./pages/Account";
 import{ AuthProvider } from "@/lib/auth";
 import { ProtectedRoute } from "@/components/layout/ProtectedRoute";
 import Login from "./pages/Login.tsx";
@@ -75,6 +76,7 @@ const App = () => (
               <Route path="/promotions" element={<Promotions />} />
               <Route path="/support" element={<Support />} />
               <Route path="/settings" element={<Settings />} />
+              <Route path="/account" element={<Account />} />
             </Route>
            </Route>
             <Route path="*" element={<NotFound />} />

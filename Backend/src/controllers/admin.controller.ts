@@ -2,7 +2,8 @@ import bcrypt from "bcryptjs";
 import { Request, Response } from "express";
 import { AddOn, BookingStatus, LicenseStatus, Prisma, PromoCode, Role } from "@prisma/client";
 import { isEnum } from "../lib/enums";
-import { signAuthToken } from "../lib/jwt";
+import { buildSession } from "../lib/session";
+import { twoFactorChallenge } from "../lib/twoFactor";
 import prisma from "../lib/prisma";
 import { getIO } from "../lib/socket";
 import { AuthRequest } from "../middlewares/auth.middleware";
@@ -48,7 +49,7 @@ export const adminLogin = async (req: Request, res: Response) => {
       where: { email: email.trim().toLowerCase() },
     });
 
-    if (!user || user.role !== "ADMIN" || !user.isActive) {
+    if (!user || user.role !== "ADMIN" || !user.isActive || user.isDeleted) {
       return res.status(401).json({ message: "Invalid credentials" });
     }
     if (!user.password)
@@ -57,17 +58,11 @@ export const adminLogin = async (req: Request, res: Response) => {
     const match = await bcrypt.compare(password, user.password);
     if (!match) return res.status(401).json({ message: "Invalid credentials" });
 
-    const token = signAuthToken({ id: user.id, role: user.role }, "8h");
+    const challenge = await twoFactorChallenge(user, req.body.trustToken);
+    if (challenge) return res.status(403).json(challenge);
 
-    res.json({
-      token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-      },
-    });
+    const { token, user: signedIn } = buildSession({ ...user, driverProfile: null, businessProfile: null });
+    res.json({ token, user: signedIn });
   } catch (error) {
     res.status(500).json({ message: "Server error", error });
   }
@@ -1102,12 +1097,13 @@ export const getAuditLog = async (req: AuthRequest, res: Response) => {
 
     const [logs, total] = await Promise.all([
       prisma.adminAuditLog.findMany({
+        where: { action: { not: "VIEW_TOUR" } }, // only remembers that the tour was shown
         skip,
         take: parseInt(limit),
         orderBy: { createdAt: "desc" },
         include: { admin: { select: { name: true, email: true } } },
       }),
-      prisma.adminAuditLog.count(),
+      prisma.adminAuditLog.count({ where: { action: { not: "VIEW_TOUR" } } }),
     ]);
     res.json({ logs, total });
   } catch (error) {

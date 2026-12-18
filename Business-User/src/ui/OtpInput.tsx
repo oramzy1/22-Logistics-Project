@@ -91,8 +91,10 @@ const s = StyleSheet.create({
   row: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
   box: { flex: 1, maxWidth: 52, height: 52, borderWidth: 1.5, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   digit: { fontSize: 20, fontWeight: "700" },
-  // Invisible but touchable, so a long press offers Paste.
-  input: { ...StyleSheet.absoluteFillObject, color: "transparent", backgroundColor: "transparent", fontSize: 20, textAlign: "center" },
+  // Invisible but touchable, so a long press offers Paste. A transparent colour alone
+  // is not enough: text pasted from an email keeps its own colour and shows over the
+  // boxes. iOS ignores touches at opacity 0, so stay just above it.
+  input: { ...StyleSheet.absoluteFillObject, opacity: 0.011, color: "transparent", backgroundColor: "transparent", fontSize: 20, textAlign: "center" },
   paste: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 12 },
   pasteText: { fontSize: 13, fontWeight: "600" },
   note: { color: "#DC2626", fontSize: 12, textAlign: "center", marginBottom: 8 },

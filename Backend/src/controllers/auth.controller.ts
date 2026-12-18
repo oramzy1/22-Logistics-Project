@@ -262,7 +262,7 @@ export const verifyEmail = async (req: Request, res: Response) => {
 
 export const forgotPassword = async (req: Request, res: Response) => {
   try {
-    const { email } = req.body;
+    const email = String(req.body?.email ?? "").trim().toLowerCase();
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user)
       return res.json({

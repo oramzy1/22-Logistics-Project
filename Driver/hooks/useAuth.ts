@@ -100,13 +100,15 @@ import { AuthService } from "@/api/auth.service";
 import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "expo-router";
 import { offerBiometrics, useSignInFlow } from "@/hooks/useSignInFlow";
+import { refreshSavedAccount } from "@/src/utils/deviceAuth";
+import { GOOGLE_IOS_CLIENT_ID, GOOGLE_WEB_CLIENT_ID } from "@/src/config/google";
 import { showToast } from "@/app/utils/toast";
 import { Alert, Platform } from "react-native";
 import { useLoading } from "@/context/LoadingContext";
 
 GoogleSignin.configure({
-  iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
-  webClientId: process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID,
+  iosClientId: GOOGLE_IOS_CLIENT_ID,
+  webClientId: GOOGLE_WEB_CLIENT_ID,
   offlineAccess: false,
   scopes: ["profile", "email"],
 });
@@ -132,6 +134,7 @@ export function useOAuth({ appType, role }: OAuthOptions) {
   ) => {
     await setAuthData(token, user);
     await refreshUser();
+    await refreshSavedAccount(user);
     if (mode === "signin") setTimeout(() => offerBiometrics(user).catch(() => {}), 1200);
 
     if (flags.needsLicenseUpload && appType === "driver-app") {
@@ -184,7 +187,7 @@ export function useOAuth({ appType, role }: OAuthOptions) {
         return;
       }
 
-      const message = err?.response?.data?.message || "Google sign-in failed";
+      const message = err?.response?.data?.message || `Google sign-in failed${err.code ? ` (${err.code})` : ""}`;
       showToast.error(message);
       if (err?.response?.status === 404) {
         router.replace("/(auth)/register");

@@ -186,10 +186,16 @@ export function newRecoveryCodes() {
 export type DeviceInfo = { trustToken?: unknown; name?: unknown; platform?: unknown };
 const label = (v: unknown, fallback: string) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 60) : fallback);
 
-export const findDevice = (userId: string, trustToken: unknown): Promise<TrustedDevice | null> =>
-  typeof trustToken === "string" && trustToken
-    ? prisma.trustedDevice.findFirst({ where: { userId, trustHash: sha256(trustToken) } })
+/** One token, or a list: a phone with several accounts can't tell whose to send before sign-in. */
+const tokenList = (v: unknown) =>
+  (Array.isArray(v) ? v.slice(-20) : [v]).filter((t): t is string => typeof t === "string" && !!t);
+
+export const findDevice = (userId: string, trustToken: unknown): Promise<TrustedDevice | null> => {
+  const hashes = tokenList(trustToken).map(sha256);
+  return hashes.length
+    ? prisma.trustedDevice.findFirst({ where: { userId, trustHash: { in: hashes } } })
     : Promise.resolve(null);
+};
 
 /** Records the device; returns the tokens it must keep. */
 export async function rememberDevice(
@@ -198,7 +204,8 @@ export async function rememberDevice(
   opts: { verified?: boolean; biometric?: boolean },
 ): Promise<{ trustToken: string; biometricToken?: string }> {
   const existing = await findDevice(userId, device?.trustToken);
-  const trustToken = existing ? (device!.trustToken as string) : randomToken();
+  const trustToken =
+    (existing && tokenList(device?.trustToken).find((t) => sha256(t) === existing.trustHash)) || randomToken();
   const biometricToken = opts.biometric ? randomToken() : undefined;
   const data = {
     name: label(device?.name, "Mobile device"),

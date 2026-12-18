@@ -78,6 +78,7 @@ import { LanguagePickerItem } from "@/src/ui/LanguagePicker";
 import { NotificationPrefs } from "@/hooks/useNotificationPrefs";
 import { useLoading } from "@/context/LoadingContext";
 import { OtpInput } from "@/src/ui/OtpInput";
+import { forgetAccount } from "@/src/utils/deviceAuth";
 import { PrimaryButton } from "@/src/ui/PrimaryButton";
 import { PasswordStrengthIndicator } from "@/src/ui/PasswordStrengthIndicator";
 
@@ -596,6 +597,7 @@ export default function AccountTabScreen() {
                 showLoading("Deleting Account...");
                 try {
                   await UserService.deleteAccount(otp);
+                  if (user) await forgetAccount(user.id);
                   await clearAuthData();
                   setTimeout(() => router.replace("/(auth)/sign-in"), 0);
                 } catch (err: any) {
@@ -1418,6 +1420,7 @@ const handleSwitchToIndividual = async () => {
                           await UserService.deleteAccount(
                             modalValues.deletePassword,
                           );
+                          if (user) await forgetAccount(user.id);
                           setActiveModal(null);
                           await clearAuthData();
                           setTimeout(

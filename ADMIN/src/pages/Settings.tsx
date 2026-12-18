@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
+import { Link } from "react-router-dom";
+import { WalkthroughTrigger } from "@/components/AdminWalkthrough";
 import type { LucideIcon } from "lucide-react";
 import { useAddOns, useCreateAddOn, useDeleteAddOn, useDeleteInterstateRate, useInterstateRates, useSaveInterstateRate, useServiceAreas, useSetServiceArea, useSettings, useUpdateAddOn, useUpdateSettings } from "@/hooks/useAdminData";
 
@@ -361,7 +363,7 @@ const [notifSettings, setNotifSettings] = useState(() => {
   };
 });
 
-const [sessionTimeout, setSessionTimeout] = useState("30");
+const [sessionTimeout, setSessionTimeout] = useState(() => localStorage.getItem("admin_session_timeout_minutes") ?? "480");
 
   useEffect(() => {
     if (settings) {
@@ -591,7 +593,17 @@ const [sessionTimeout, setSessionTimeout] = useState("30");
 </Section>
 
         <Section icon={Shield} title="Security">
-          <Toggle label="Two-Factor Authentication" desc="Require 2FA for admin accounts" defaultOn />
+          <div className="flex items-center justify-between gap-3 py-2">
+            <div>
+              <p className="text-sm font-medium">Profile, password and two-step verification</p>
+              <p className="text-xs text-muted-foreground mt-0.5">Set up Google Authenticator or email codes for your own account</p>
+            </div>
+            <Button variant="outline" size="sm" asChild><Link to="/account">Open</Link></Button>
+          </div>
+          <div className="flex items-center justify-between gap-3 py-2">
+            <p className="text-sm font-medium">Dashboard tour</p>
+            <WalkthroughTrigger />
+          </div>
           <Field label="Session Timeout">
   <select
     className={inputCls}

@@ -5,17 +5,23 @@ import {
   useEffect,
   ReactNode,
 } from "react";
-import { getToken, setToken, clearToken } from "./api";
+import { api, getToken, setToken, clearToken } from "./api";
+import { getDeviceToken, saveDeviceToken, SignedIn } from "./security";
 
 interface AdminUser {
   id: string;
   name: string;
   email: string;
   role: string;
+  phone?: string | null;
+  avatarUrl?: string | null;
 }
 interface AuthCtx {
   user: AdminUser | null;
+  /** Throws an ApiError with data.code TWO_FACTOR_REQUIRED when a code is needed. */
   login: (email: string, password: string) => Promise<void>;
+  completeSignIn: (session: SignedIn) => void;
+  updateUser: (changes: Partial<AdminUser>) => void;
   logout: () => void;
   isLoading: boolean;
 }
@@ -65,24 +71,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             email: payload.email ?? "",
             role: payload.role,
           });
-          // Fetch real name since JWT payload doesn't include it
-          fetch(
-            `${import.meta.env.VITE_API_URL ?? "http://localhost:5000/api"}/users/me`,
-            {
-              headers: { Authorization: `Bearer ${token}` },
-            },
-          )
-            .then((r) => (r.ok ? r.json() : null))
-            .then((data) => {
-              if (data)
-                setUser({
-                  id: data.id,
-                  name: data.name,
-                  email: data.email,
-                  role: data.role,
-                });
-            })
-            .catch(() => {});
+          // The token holds only the id and role
+          api.get<AdminUser>("/users/me").then(setUser).catch(() => {});
         } else {
           clearToken();
         }
@@ -93,18 +83,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsLoading(false);
   }, []);
 
-  const login = async (email: string, password: string) => {
-    const BASE = import.meta.env.VITE_API_URL ?? "http://localhost:5000/api";
-    const res = await fetch(`${BASE}/admin/auth/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.message ?? "Login failed");
-    setToken(data.token);
-    setUser(data.user);
+  const completeSignIn = (session: SignedIn) => {
+    saveDeviceToken(session.trustToken);
+    setToken(session.token);
+    setUser(session.user);
   };
+
+  const login = async (email: string, password: string) =>
+    completeSignIn(await api.post<SignedIn>("/admin/auth/login", { email, password, trustToken: getDeviceToken() }));
+
+  const updateUser = (changes: Partial<AdminUser>) => setUser((u) => (u ? { ...u, ...changes } : u));
 
   const logout = () => {
     clearToken();
@@ -113,10 +101,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <Ctx.Provider value={{ user, login, logout, isLoading }}>
+    <Ctx.Provider value={{ user, login, completeSignIn, updateUser, logout, isLoading }}>
       {children}
     </Ctx.Provider>
   );
 }
 
 export const useAuth = () => useContext(Ctx);
+
+export const initialsOf = (name?: string) =>
+  name?.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase() || "AD";

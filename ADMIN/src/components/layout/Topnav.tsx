@@ -1,4 +1,4 @@
-import { Bell, Menu, Search, ChevronDown, LogOut, Monitor, Moon, Sun } from "lucide-react";
+import { Bell, Menu, Search, ChevronDown, LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,7 +13,8 @@ import {
 import { useTheme } from "@/components/theme-provider";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { toast } from "sonner";
-import { useAuth } from "@/lib/auth";
+import { initialsOf, useAuth } from "@/lib/auth";
+import { useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { CommandSearch } from "@/components/dashboard/CommandSearch";
 
@@ -27,7 +28,8 @@ export function Topnav({ onMenuClick, unreadCount = 0, onNotifClick }: TopnavPro
   const { theme, setTheme } = useTheme();
   const { user, logout } = useAuth();
   const [searchOpen, setSearchOpen] = useState(false);
-  const initials = user?.name?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() ?? 'AD';
+  const navigate = useNavigate();
+  const initials = initialsOf(user?.name);
 useEffect(() => {
   const h = (e: KeyboardEvent) => {
     if ((e.metaKey || e.ctrlKey) && e.key === "k") { e.preventDefault(); setSearchOpen(true); }
@@ -50,7 +52,7 @@ useEffect(() => {
       <DropdownMenu>
         <DropdownMenuTrigger className="hidden sm:flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-muted text-sm">
           <Avatar className="h-7 w-7">
-            <AvatarImage src="https://i.pravatar.cc/40?img=12" />
+            <AvatarImage src={user?.avatarUrl ?? undefined} alt="" className="object-cover" />
             <AvatarFallback>{initials}</AvatarFallback>
           </Avatar>
           <span className="font-medium">{user?.name ?? 'Admin'}</span>
@@ -59,6 +61,9 @@ useEffect(() => {
         <DropdownMenuContent align="start" className="w-56">
           <DropdownMenuLabel>My Account</DropdownMenuLabel>
           <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => navigate("/account")}>
+            <UserRound className="mr-2 h-4 w-4" /> Profile & security
+          </DropdownMenuItem>
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
               {theme === "dark" ? (
@@ -120,13 +125,16 @@ useEffect(() => {
         <DropdownMenu>
           <DropdownMenuTrigger className="flex sm:hidden items-center gap-1 p-1 rounded-md hover:bg-muted">
             <Avatar className="h-7 w-7">
-              <AvatarImage src="https://i.pravatar.cc/40?img=12" />
-              <AvatarFallback>AN</AvatarFallback>
+              <AvatarImage src={user?.avatarUrl ?? undefined} alt="" className="object-cover" />
+              <AvatarFallback>{initials}</AvatarFallback>
             </Avatar>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuLabel>{user?.name ?? 'Admin'}</DropdownMenuLabel>
             <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => navigate("/account")}>
+              <UserRound className="mr-2 h-4 w-4" /> Profile & security
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={() => setTheme("light")}>
               <Sun className="mr-2 h-4 w-4" /> Light
             </DropdownMenuItem>

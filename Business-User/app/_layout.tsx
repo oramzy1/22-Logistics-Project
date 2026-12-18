@@ -33,6 +33,7 @@ import { CallProvider } from "@/context/CallContext";
 import { GlobalCallUI } from "@/components/GlobalCallUI";
 import { useSocketNotifications } from "@/hooks/useSocketNotification";
 import { useAppTheme } from "@/src/ui/useAppTheme";
+import { BrandSplash } from "@/src/ui/BrandSplash";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -104,7 +105,7 @@ export default function RootLayout() {
   }, []);
 
   if (!loaded || !i18nReady) {
-    return null;
+    return <BrandSplash />;
   }
 
   return <RootLayoutNav />;
