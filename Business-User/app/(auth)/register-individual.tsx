@@ -37,7 +37,7 @@ export default function RegisterIndividualScreen() {
   const handleSignUp = async () => {
     setError("");
     if (!firstName || !lastName || !email || !password) {
-      return setError("Please fill in all required fields.");
+      return setError("Please complete all required fields.");
     }
     if (password !== confirmPassword) {
       return setError("Passwords do not match.");

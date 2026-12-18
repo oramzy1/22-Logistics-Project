@@ -26,7 +26,6 @@ import { verifyAppleIdentityToken } from '../../Backend/src/lib/appleAuth';
 import { generateCode, generateOtp, generateTrackingId, isUniqueViolation, randomTrackingId } from '../../Backend/src/lib/ids';
 import {
   computeLocationFees,
-  OUT_OF_LGA_FEE,
   parseLegacyLocationNotes,
   PH_LGAS,
   RIVERS_LGAS,
@@ -138,7 +137,6 @@ describe('server-side location fees', () => {
   it('matches the table the customer app displays', () => {
     expect(PH_LGAS).toEqual(appLocations.PH_LGAS);
     expect(RIVERS_LGAS).toEqual(appLocations.RIVERS_LGAS);
-    expect(OUT_OF_LGA_FEE).toBe(appLocations.OUT_OF_LGA_FEE);
     // The app's offline fallback list matches the server's seed rates.
     expect(DEFAULT_INTERSTATE_RATES).toEqual(Object.fromEntries(appLocations.INTERSTATE_STATES.map((s) => [s.label, s.price])));
   });
@@ -147,21 +145,21 @@ describe('server-side location fees', () => {
     expect(fees({ pickupLGA: 'Port Harcourt', dropoffLGA: 'Obio/Akpor' })).toMatchObject({ total: 0, outsidePH: false });
   });
 
-  it('charges the out-of-LGA fee per end outside PH', () => {
-    expect(fees({ pickupLGA: 'Eleme', dropoffLGA: 'Bonny' }).outOfLGAFee).toBe(2 * OUT_OF_LGA_FEE);
-    expect(fees({ pickupLGA: 'Eleme', dropoffLGA: 'Port Harcourt' }).outOfLGAFee).toBe(OUT_OF_LGA_FEE);
+  it('adds no extra charge for any LGA in Rivers State', () => {
+    for (const lga of RIVERS_LGAS) expect(fees({ pickupLGA: lga, dropoffLGA: lga }).total).toBe(0);
+    expect(fees({ pickupLGA: 'Eleme', dropoffLGA: 'Bonny' }).outsidePH).toBe(true);
   });
 
-  it('prices interstate trips from the table and skips the drop-off LGA fee', () => {
+  it('prices interstate trips from the table', () => {
     const f = fees({ pickupLGA: 'Port Harcourt', dropoffLGA: 'Bonny', interstateState: 'Lagos' });
-    expect(f).toMatchObject({ interstateFee: 85000, outOfLGAFee: 0, total: 85000, outsidePH: true });
+    expect(f).toMatchObject({ interstateFee: 85000, total: 85000, outsidePH: true });
   });
 
   it('charges the interstate rate per day of a multi-day schedule', () => {
     const f = fees({ pickupLGA: 'Eleme', interstateState: 'Lagos' }, 3);
     expect(f).toMatchObject({
       interstateRatePerDay: 85000, interstateDays: 3, interstateFee: 255000,
-      outOfLGAFee: OUT_OF_LGA_FEE, total: 255000 + OUT_OF_LGA_FEE, pickupOutside: 'Eleme',
+      total: 255000,
     });
   });
 
@@ -181,7 +179,7 @@ describe('server-side location fees', () => {
   it('prices older app builds from their fixed note format', () => {
     const legacy = parseLegacyLocationNotes('Interstate: Lagos | Pickup outside PH (Eleme LGA)');
     expect(legacy).toEqual({ interstateState: 'Lagos', pickupLGA: 'Eleme', dropoffLGA: undefined });
-    expect(fees(legacy).total).toBe(85000 + OUT_OF_LGA_FEE);
+    expect(fees(legacy).total).toBe(85000);
     expect(parseLegacyLocationNotes('Dropoff outside PH (Bonny LGA)')).toMatchObject({ dropoffLGA: 'Bonny' });
     expect(parseLegacyLocationNotes(undefined)).toEqual({});
   });

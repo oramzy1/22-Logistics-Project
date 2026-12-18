@@ -1196,8 +1196,8 @@ export const assignPromoToUsers = async (req: AuthRequest, res: Response) => {
         if (sendPush) {
           await createNotification(
             u.id,
-            "🎉 You have a new promo!",
-            `${promo.description ?? "Special offer"} - Code: ${promo.code}`,
+            "New Promo Code Available",
+            `${promo.description ?? "Special offer"} (code: ${promo.code})`,
             "PROMO_GRANTED",
             undefined,
           );

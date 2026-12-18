@@ -353,7 +353,7 @@ export function PromoCarousel({ promos }: Props) {
 
   const handleClaim = (code: string) => {
     Clipboard.setString(code);
-    showToast.success(`Code "${code}" copied - apply it at checkout!`);
+    showToast.success(`Code "${code}" copied. Apply it at checkout.`);
     setPendingPromo(code);
     setSelectedPackage("3h");
     router.push("/(tabs)/schedule");

@@ -50,7 +50,7 @@ export default function PaymentSuccessScreen() {
     pickupTime?: string;
     duration?: string;
     timeSlot?: string;
-    outOfLGAFee?: string;
+    scheduledUnder?: string;
     fuelAmount?: string;
     fuelIncluded?: string;
     airportService?: string;
@@ -66,7 +66,6 @@ export default function PaymentSuccessScreen() {
     ? params.addOns.join(", ")
     : params.addOns ?? "";
   const promoDiscountValue = Number(params.promoDiscount ?? 0);
-  const outOfLGAFeeValue = Number(params.outOfLGAFee ?? 0);
   const fuelAmountValue = Number(params.fuelAmount ?? 0);
   const fuelIsIncluded = params.fuelIncluded === "true";
 
@@ -167,7 +166,7 @@ export default function PaymentSuccessScreen() {
       const logoDataUri = `data:image/png;base64,${base64Logo}`;
 
       const html = `
-      <html><body style="font-family:sans-serif;padding:32px;max-width:600px;margin:auto">
+      <html><head><meta charset="utf-8"/></head><body style="font-family:sans-serif;padding:32px;max-width:600px;margin:auto">
         <div style="text-align:center;background:#f0f0f0;padding:20px;border-radius:12px;margin-bottom:24px">
           <img src="${logoDataUri}" style="height:48px;object-fit:contain;margin-bottom:8px" />
           <p style="color:#0B1B2B;margin:4px 0 0;font-size:13px">Official Receipt</p>
@@ -208,9 +207,9 @@ export default function PaymentSuccessScreen() {
               : ""
           }
           ${
-            outOfLGAFeeValue > 0
-              ? `<tr><td style="padding:10px 0;border-bottom:1px solid #F1F5F9;color:#6B7280">Out of LGA Fee</td>
-              <td style="padding:10px 0;border-bottom:1px solid #F1F5F9;font-weight:700;text-align:right">₦${outOfLGAFeeValue.toLocaleString()}</td></tr>`
+            params.scheduledUnder
+              ? `<tr><td style="padding:10px 0;border-bottom:1px solid #F1F5F9;color:#6B7280">Scheduled Under</td>
+              <td style="padding:10px 0;border-bottom:1px solid #F1F5F9;font-weight:700;text-align:right">${params.scheduledUnder}</td></tr>`
               : ""
           }
           ${
@@ -228,7 +227,7 @@ export default function PaymentSuccessScreen() {
           <tr><td style="padding:10px 0;border-bottom:1px solid #F1F5F9;color:#6B7280">Payment Status</td>
               <td style="padding:10px 0;border-bottom:1px solid #F1F5F9;font-weight:700;text-align:right;color:#22C55E">PAID</td></tr>
           <tr><td style="padding:14px 0;color:#111827;font-weight:800;font-size:16px">Total Amount</td>
-              <td style="padding:14px 0;font-weight:900;font-size:18px;text-align:right">₦${params?.totalAmount.toLocaleString()}</td></tr>
+              <td style="padding:14px 0;font-weight:900;font-size:18px;text-align:right">₦${Number(params?.totalAmount ?? 0).toLocaleString()}</td></tr>
         </table>
         <p style="text-align:center;color:#9CA3AF;font-size:12px;margin-top:32px">
           Thank you for riding with 22Logistics<br>
@@ -278,6 +277,7 @@ export default function PaymentSuccessScreen() {
         <Text style={styles.dateLabel}>{formattedDateTime}</Text>
 
         <View style={styles.card}>
+          {params.scheduledUnder ? <Row label="Scheduled under" value={params.scheduledUnder} /> : null}
           <Row label="Ride type" value={params.packageType} />
           {airportServiceText ? (
             <Row label="Airport Service" value={airportServiceText} />
@@ -300,16 +300,10 @@ export default function PaymentSuccessScreen() {
               value={params.timeSlot ?? params.duration ?? "-"}
             />
           ) : null}
-          <Row label="Pick up location" value={params.pickupAddress} />
-          <Row label="Drop off location" value={params.dropoffAddress} />
+          <Row label="Pick-up location" value={params.pickupAddress} />
+          <Row label="Drop-off location" value={params.dropoffAddress} />
           {addOnsText ? (
             <Row label="Add-ons selected" value={addOnsText} />
-          ) : null}
-          {outOfLGAFeeValue > 0 ? (
-            <Row
-              label="Out of LGA Fee"
-              value={`₦${outOfLGAFeeValue.toLocaleString()}`}
-            />
           ) : null}
           {fuelAmountValue > 0 ? (
             <Row

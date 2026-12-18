@@ -24,6 +24,7 @@ import {
   normalizeInviteCode,
 } from "../lib/business";
 
+const MEMBER_ROLE_LABEL: Record<MemberRole, string> = { ADMIN: "an Administrator", MANAGER: "a Manager", STAFF: "a Staff member" };
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MANAGEABLE_ROLES: MemberRole[] = ["ADMIN", "MANAGER", "STAFF"];
 
@@ -148,7 +149,7 @@ async function activateInvite(
   if (count !== 1) throw new BusinessError("This invitation has already been used.", 409);
   await Promise.all(
     [...new Set([invite.invitedById, invite.business.userId])].map((uid) =>
-      createNotification(uid, "Staff joined", `${user.name} joined ${invite.business.companyName} as ${invite.role.toLowerCase()}.`, "BUSINESS_MEMBER"),
+      createNotification(uid, "New Staff Member", `${user.name} joined ${invite.business.companyName} as ${MEMBER_ROLE_LABEL[invite.role]}.`, "BUSINESS_MEMBER"),
     ),
   );
   return getBusinessContext(user.id);
@@ -216,7 +217,7 @@ export const declineInvitation = async (req: AuthRequest, res: Response) => {
     });
     await createNotification(
       invite.invitedById,
-      "Invitation declined",
+      "Invitation Declined",
       `${user.name} declined the invitation to join ${invite.business.companyName}.`,
       "BUSINESS_MEMBER",
     );
@@ -333,8 +334,8 @@ export const inviteMember = async (req: AuthRequest, res: Response) => {
     if (existingUser)
       await createNotification(
         existingUser.id,
-        "Company invitation",
-        `${ctx.companyName} invited you to schedule rides as ${role.toLowerCase()}. Open Account → Join a Company to accept.`,
+        "Company Invitation",
+        `${ctx.companyName} has invited you to join as ${MEMBER_ROLE_LABEL[role]}. Go to Account → Join a Company to respond.`,
         "BUSINESS_MEMBER",
       );
     const saved = await prisma.businessMember.findUnique({ where: { id: member.id }, select: memberSelect });
@@ -380,10 +381,10 @@ export const updateMember = async (req: AuthRequest, res: Response) => {
     if (m.userId && data.status && data.status !== m.status) {
       await createNotification(
         m.userId,
-        data.status === "SUSPENDED" ? "Company access paused" : "Company access restored",
+        data.status === "SUSPENDED" ? "Company Access Suspended" : "Company Access Restored",
         data.status === "SUSPENDED"
-          ? `Your access to schedule for ${ctx.companyName} has been paused by your administrator.`
-          : `You can schedule rides for ${ctx.companyName} again.`,
+          ? `Your administrator has suspended your access to schedule trips for ${ctx.companyName}. You can still schedule personal trips.`
+          : `You can now schedule trips for ${ctx.companyName} again.`,
         "BUSINESS_MEMBER",
       );
     }
@@ -403,7 +404,7 @@ export const removeMember = async (req: AuthRequest, res: Response) => {
       data: { status: "REMOVED", inviteCodeHash: null, inviteExpiresAt: null },
     });
     if (m.userId)
-      await createNotification(m.userId, "Removed from company", `You no longer schedule rides for ${ctx.companyName}.`, "BUSINESS_MEMBER");
+      await createNotification(m.userId, "Company Access Removed", `You can no longer schedule trips for ${ctx.companyName}. You can still schedule personal trips.`, "BUSINESS_MEMBER");
     res.json({ message: "Staff member removed" });
   } catch (e) {
     fail(res, e);

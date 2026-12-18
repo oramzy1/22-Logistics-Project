@@ -177,8 +177,8 @@ export function useOAuth({ appType, role }: OAuthOptions) {
         mode,
       });
       showToast.success(
-        mode === "register" ? "Account created!" : "Login Successful",
-        mode === "register" ? "Welcome Aboard..." : "Welcome back!",
+        mode === "register" ? "Account created" : "Login successful",
+        mode === "register" ? "Welcome to 22 Logistics." : "Welcome back.",
       );
       await handleOAuthSuccess(data.token, data.user, {
         needsLicenseUpload: data.needsLicenseUpload ?? false,
@@ -238,8 +238,8 @@ export function useOAuth({ appType, role }: OAuthOptions) {
         mode,
       });
       showToast.success(
-        mode === "register" ? "Account created!" : "Login Successful",
-        mode === "register" ? "Login Succesful" : "Welcome back!",
+        mode === "register" ? "Account created" : "Login successful",
+        mode === "register" ? "Welcome to 22 Logistics." : "Welcome back.",
       );
       await handleOAuthSuccess(data.token, data.user, {
         needsLicenseUpload: data.needsLicenseUpload ?? false,

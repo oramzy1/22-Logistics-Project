@@ -28,11 +28,13 @@ export type BookingPayload = {
   /** 1-day intra-state multi-day only; ONE_WAY makes fuel mandatory. */
   tripDirection?: "ONE_WAY" | "ROUND_TRIP";
   expectedDropoffAt?: string;
-  /** Location inputs the server prices interstate / out-of-LGA fees from. */
+  /** Location inputs the server prices interstate trips from. */
   pickupLGA?: string;
   dropoffLGA?: string;
   interstateState?: string;
   interstateLGA?: string;
+  /** Staff only: record under the company or the personal account. */
+  tripProfile?: "COMPANY" | "PERSONAL";
 };
 
 export const BookingService = {

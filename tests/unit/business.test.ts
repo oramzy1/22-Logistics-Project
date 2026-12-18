@@ -20,7 +20,7 @@ vi.mock('../../Backend/src/lib/prisma', () => ({
 import {
   bookingScope, BusinessContext, canManageTeam, canViewCompany, generateInviteCode, getBusinessContext,
   hashInviteCode, inviteExpiry, isBusinessProfileComplete, memberScope, memberSpendThisMonth, monthKey, monthRange, normalizeEmail,
-  normalizeInviteCode,
+  normalizeInviteCode, resolveTripProfile,
 } from '../../Backend/src/lib/business';
 
 const ctx = (over: Partial<BusinessContext>): BusinessContext => ({
@@ -166,5 +166,29 @@ describe('switching to Business Mode', () => {
     // Placeholder profile from the old one-tap switch: details still required
     expect(isBusinessProfileComplete({ ...full, companyAddress: '' })).toBe(false);
     expect(isBusinessProfileComplete({ ...full, companyPhone: '   ' })).toBe(false);
+  });
+});
+
+describe('company or personal trip', () => {
+  const staff = ctx({ role: 'STAFF' });
+  const owner = ctx({ role: 'OWNER', memberId: null });
+
+  it('keeps a staff personal trip off the company records', () => {
+    expect(resolveTripProfile(staff, 'PERSONAL')).toEqual({ business: null });
+    expect(resolveTripProfile(ctx({ role: 'MANAGER' }), 'PERSONAL')).toEqual({ business: null });
+  });
+
+  it('records company trips, including from older app builds that do not ask', () => {
+    expect(resolveTripProfile(staff, 'COMPANY').business).toBe(staff);
+    expect(resolveTripProfile(staff, undefined).business).toBe(staff);
+  });
+
+  it('leaves owners to their account mode', () => {
+    expect(resolveTripProfile(owner, 'PERSONAL').business).toBe(owner);
+  });
+
+  it('refuses a company trip from someone who is no longer on the team', () => {
+    expect(resolveTripProfile(null, 'COMPANY')).toMatchObject({ business: null, error: expect.any(String) });
+    expect(resolveTripProfile(null, 'PERSONAL')).toEqual({ business: null });
   });
 });

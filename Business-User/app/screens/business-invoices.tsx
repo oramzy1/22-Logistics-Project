@@ -2,7 +2,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Download, Receipt } from "lucide-react-native";
+import { Download } from "lucide-react-native";
+import { NairaReceipt } from "@/src/ui/NairaReceiptIcon";
 import { Text } from "../../components/AppText";
 import { AppHeader } from "@/src/ui/AppHeader";
 import { PrimaryButton } from "@/src/ui/PrimaryButton";
@@ -69,7 +70,7 @@ export default function BusinessInvoicesScreen() {
               <Text style={styles.statValue}>{naira(total)}</Text>
               <Text style={styles.statSub}>{invoices.length} paid schedule{invoices.length === 1 ? "" : "s"}</Text>
             </View>
-            <Receipt size={28} color={colors.textSecondary} />
+            <NairaReceipt size={28} color={colors.textSecondary} />
           </View>
           <PrimaryButton
             title="Download Monthly Statement"
@@ -96,7 +97,7 @@ export default function BusinessInvoicesScreen() {
             <ActivityIndicator style={{ marginTop: 40 }} color={colors.text} />
           ) : (
             <View style={styles.empty}>
-              <Receipt size={48} color="#D1D5DB" />
+              <NairaReceipt size={48} color="#D1D5DB" />
               <Text style={styles.emptyText}>No invoices</Text>
               <Text style={styles.emptySub}>Invoices are created when a schedule is paid.</Text>
             </View>

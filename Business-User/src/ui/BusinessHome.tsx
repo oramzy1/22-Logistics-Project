@@ -24,7 +24,6 @@ import {
   Car,
   ChevronRight,
   FileText,
-  Receipt,
   Users,
   Clock,
   Plus,
@@ -38,6 +37,8 @@ import { PromoCarousel } from "./PromoCarousel";
 import { useUserPromos } from "@/hooks/useUserPromos";
 import { useAuth } from "@/context/AuthContext";
 import { useBusiness } from "@/hooks/useBusiness";
+import { NairaReceipt } from "./NairaReceiptIcon";
+import { TripProfileBadge } from "./business/TripProfile";
 import { serviceSummary, tripFooter } from "../utils/tripLabels";
 
 
@@ -77,7 +78,7 @@ export function BusinessHome() {
           ? [{ label: "Reports", icon: FileText, path: "/screens/business-reports" as const }]
           : []),
         { label: "Usage", icon: BarChart3, path: "/screens/business-usage" as const },
-        { label: "Invoices", icon: Receipt, path: "/screens/business-invoices" as const },
+        { label: "Invoices", icon: NairaReceipt, path: "/screens/business-invoices" as const },
       ]
     : [];
 const [refreshing, setRefreshing] = useState(false);
@@ -103,7 +104,10 @@ useFocusEffect(
   }, [fetchData])
 );
   const now = new Date();
-  const thisMonth = bookings.filter((b) => {
+  // Staff also have personal trips in this list; the figures below are company trips only.
+  const isMember = !!business && business.role !== "OWNER";
+  const companyBookings = isMember ? bookings.filter((b) => b.rideType === "BUSINESS") : bookings;
+  const thisMonth = companyBookings.filter((b) => {
     const d = new Date(b.createdAt);
     return (
       d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear()
@@ -121,7 +125,7 @@ useFocusEffect(
     // .filter((b) => b.status === "COMPLETED")
     .slice(0, 5);
 
-  const lastMonth = bookings.filter((b) => {
+  const lastMonth = companyBookings.filter((b) => {
     const d = new Date(b.createdAt);
     const lastMonthDate = new Date(now.getFullYear(), now.getMonth() - 1);
     return (
@@ -168,6 +172,11 @@ useFocusEffect(
             </Text>
           </View>
         </View>
+        {isMember && (
+          <View style={{ marginBottom: 12 }}>
+            <TripProfileBadge trip={activeBooking} />
+          </View>
+        )}
 
         <View style={styles.routeContainer}>
           <View style={styles.routePoint}>
@@ -175,7 +184,7 @@ useFocusEffect(
               <Text style={styles.dotText}>A</Text>
             </View>
             <View style={styles.routeContent}>
-              <Text style={styles.routeLabel}>PICKUP LOCATION</Text>
+              <Text style={styles.routeLabel}>PICK-UP LOCATION</Text>
               <Text style={styles.routeValue}>
                 {activeBooking.pickupAddress}
               </Text>
@@ -187,7 +196,7 @@ useFocusEffect(
               <Text style={styles.dotText}>B</Text>
             </View>
             <View style={styles.routeContent}>
-              <Text style={styles.routeLabel}>Drop-off LOCATION</Text>
+              <Text style={styles.routeLabel}>DROP-OFF LOCATION</Text>
               <Text style={styles.routeValue}>
                 {activeBooking.dropoffAddress}
               </Text>
@@ -255,16 +264,21 @@ useFocusEffect(
                 minute: "2-digit",
               })}
             </Text>
+            {isMember && (
+              <View style={{ marginBottom: 8 }}>
+                <TripProfileBadge trip={b} />
+              </View>
+            )}
             <View style={styles.historyRow}>
               <Text style={styles.historyRowLabel}>Ride type</Text>
               <Text style={styles.historyRowValueBlue}>{serviceSummary(b)}</Text>
             </View>
             <View style={styles.historyRow}>
-              <Text style={styles.historyRowLabel}>Pick up location</Text>
+              <Text style={styles.historyRowLabel}>Pick-up location</Text>
               <Text numberOfLines={2} style={styles.historyRowValueBlue}>{b.pickupAddress}</Text>
             </View>
             <View style={styles.historyRow}>
-              <Text style={styles.historyRowLabel}>Drop off location</Text>
+              <Text style={styles.historyRowLabel}>Drop-off location</Text>
               <Text numberOfLines={2} style={styles.historyRowValueBlue}>{b.dropoffAddress}</Text>
             </View>
             <View style={styles.historyRow}>
@@ -333,7 +347,7 @@ useFocusEffect(
               <View style={{ flex: 1 }}>
                 <Text style={styles.companyName} numberOfLines={1}>{business.companyName}</Text>
                 <Text style={styles.companySub}>
-                  {business.role === "OWNER" ? "Company account" : `You schedule for this company${business.department ? ` · ${business.department}` : ""}`}
+                  {business.role === "OWNER" ? "Company account" : `You can schedule company and personal trips${business.department ? ` · ${business.department}` : ""}`}
                 </Text>
               </View>
             </View>
@@ -365,7 +379,7 @@ useFocusEffect(
         <View style={styles.activityRow}>
           <View style={styles.activityCard}>
             <View style={styles.activityCardHeader}>
-              <Text style={styles.activityLabel}>Trips This Month</Text>
+              <Text style={styles.activityLabel}>{isMember ? "Company Trips This Month" : "Trips This Month"}</Text>
               <View style={styles.activityIconCircle}>
                 <Car size={16} color="#111827" />
               </View>
@@ -399,7 +413,7 @@ useFocusEffect(
 
           <View style={styles.activityCard}>
             <View style={styles.activityCardHeader}>
-              <Text style={styles.activityLabel}>Total Amount Spent</Text>
+              <Text style={styles.activityLabel}>{isMember ? "Company Spend This Month" : "Total Amount Spent"}</Text>
               <View style={styles.activityIconCircle}>
                 <Car size={16} color="#111827" />
               </View>

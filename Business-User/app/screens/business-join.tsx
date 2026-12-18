@@ -31,7 +31,7 @@ export default function BusinessJoinScreen() {
       if (accept) {
         const res = await BusinessService.acceptInvitation(inv.id);
         await refresh();
-        showToast.success("Welcome aboard", res.message);
+        showToast.success("Invitation accepted", res.message);
         router.back();
       } else {
         await BusinessService.declineInvitation(inv.id);
@@ -65,7 +65,7 @@ export default function BusinessJoinScreen() {
     try {
       const res = await BusinessService.join(code);
       await refresh();
-      showToast.success("Welcome aboard", res.message);
+      showToast.success("Invitation accepted", res.message);
       router.back();
     } catch (e) {
       showToast.error("Could not join", apiError(e, "Check the code and try again."));
@@ -141,7 +141,7 @@ export default function BusinessJoinScreen() {
 
         <InfoBanner
           variant="info"
-          text="Once you join, rides you schedule are recorded as company trips. Your administrator can see them, along with your department and any monthly limit."
+          text="Once you join, you can schedule both Company Trips and Personal Trips from this account. Your company can only see your Company Trips."
         />
         <TouchableOpacity style={{ marginTop: 16, alignSelf: "center" }} onPress={() => router.back()}>
           <Text style={styles.cardSub}>Not now</Text>

@@ -16,10 +16,13 @@ import EmptyState from "@/src/ui/EmptyState";
 import { useLocalSearchParams } from "expo-router";
 import { useAuth } from "@/context/AuthContext";
 import { serviceSummary } from "@/src/utils/tripLabels";
+import { useBusiness } from "@/hooks/useBusiness";
+import { TripProfile, TripProfileBadge, tripProfileOf } from "@/src/ui/business/TripProfile";
 
 export default function BookingsTabScreen() {
   const params = useLocalSearchParams();
-  const { user } = useAuth();
+  const { isBusiness } = useAuth();
+  const { business, ownsBusiness } = useBusiness();
   const { colors: themeColors } = useAppTheme();
   const styles = createStyles(themeColors);
   const [query, setQuery] = useState("");
@@ -31,9 +34,17 @@ export default function BookingsTabScreen() {
   });
   const { bookings, isLoading, fetchBookings } = useBookings();
 
+  // Staff (current or former) keep company and personal trips in one list:
+  // badge each trip and let them filter. Owners separate them by account mode.
+  const [profile, setProfile] = useState<TripProfile | null>(null);
+  const hasCompanyTrips = bookings.some((b) => b.rideType === "BUSINESS");
+  const showBadges = !!business || ownsBusiness || hasCompanyTrips;
+  const showProfileFilter = !isBusiness && !ownsBusiness && (!!business || hasCompanyTrips);
+
   const data = useMemo(() => {
     const q = query.trim().toLowerCase();
     const segFiltered = bookings.filter((b) => {
+      if (showProfileFilter && profile && tripProfileOf(b) !== profile) return false;
       if (seg === "Ongoing")
         return b.status === "IN_PROGRESS" || b.status === "ACCEPTED" || b.status === "ARRIVED";
 
@@ -50,7 +61,7 @@ export default function BookingsTabScreen() {
           `${b.packageType ?? ""} ${serviceSummary(b)}`.toLowerCase().includes(q),
         )
       : segFiltered;
-  }, [query, seg, bookings]);
+  }, [query, seg, bookings, profile, showProfileFilter]);
 
   const emptyStateConfig: Record<string, any> = {
     Upcoming: {
@@ -116,6 +127,25 @@ export default function BookingsTabScreen() {
           })}
         </View>
 
+        {showProfileFilter && (
+          <View style={[styles.segments, { marginTop: 0 }]}>
+            {([null, "COMPANY", "PERSONAL"] as const).map((p) => {
+              const active = profile === p;
+              return (
+                <Pressable
+                  key={p ?? "ALL"}
+                  onPress={() => setProfile(p)}
+                  style={[styles.segment, { height: 34 }, active && styles.segmentActive]}
+                >
+                  <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+                    {p === "COMPANY" ? "Company" : p === "PERSONAL" ? "Personal" : "All Trips"}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+
         {data.length === 0 ? (
           <EmptyState Icon={Icon} title={title} subtitle={subtitle} />
         ) : (
@@ -145,6 +175,7 @@ export default function BookingsTabScreen() {
                   <Text style={styles.amount}>
                     ₦{item.totalAmount.toLocaleString()}
                   </Text>
+                  {showBadges && <TripProfileBadge trip={item} />}
                 </View>
                 <View style={{ alignItems: "flex-end" }}>
                   <Text style={styles.date}>
@@ -162,9 +193,7 @@ export default function BookingsTabScreen() {
                           ? "Completed"
                           : item.status === "CANCELLED"
                             ? "Cancelled"
-                            : user?.role === "BUSINESS"
-                              ? "Monthly Billing"
-                              : "Active"
+                            : "Active"
                     }
                   />
                 </View>

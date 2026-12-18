@@ -9,28 +9,28 @@ const MILESTONE_RULES = [
     code: "WELCOME10",
     discountType: "PERCENTAGE",
     discountValue: 10,
-    description: "10% off your second ride!",
+    description: "10% off your second ride",
   },
   {
     bookingCount: 5,
     code: "LOYAL15",
     discountType: "PERCENTAGE",
     discountValue: 15,
-    description: "15% off - thanks for 5 trips!",
+    description: "15% off in appreciation of your 5 completed trips",
   },
   {
     bookingCount: 10,
     code: "VIP20",
     discountType: "PERCENTAGE",
     discountValue: 20,
-    description: "20% off - you're a VIP!",
+    description: "20% off as a VIP customer",
   },
   {
     bookingCount: 20,
     code: "ELITE25",
     discountType: "PERCENTAGE",
     discountValue: 25,
-    description: "25% off - Elite member reward!",
+    description: "25% off as an Elite member",
   },
 ];
 
@@ -84,7 +84,7 @@ export async function checkAndGrantMilestonePromo(userId: string) {
   const prefix = prefixMap[completedCount] ?? `MILE${completedCount}`;
   const suffix = userId.slice(0, 6).toUpperCase();
   const code = `${prefix}-${suffix}`;
-  const description = `${discount}% off - reward for ${completedCount} trip${completedCount > 1 ? "s" : ""}!`;
+  const description = `${discount}% off as a reward for completing ${completedCount} trip${completedCount > 1 ? "s" : ""}.`;
 
   // Guard: don't double-issue
   const existing = await prisma.promoCode.findUnique({ where: { code } });
@@ -115,7 +115,7 @@ export async function checkAndGrantMilestonePromo(userId: string) {
 
   await createNotification(
     userId,
-    "🎉 You earned a promo!",
+    "You Have Earned a Reward",
     `${description} Use code: ${code}`,
     "PROMO_GRANTED",
     undefined,
@@ -147,7 +147,7 @@ export async function grantNewUserPromo(
   await prisma.promoCode.create({
     data: {
       code,
-      description: "Welcome! 10% off your first ride.",
+      description: "10% off your first ride",
       discountType: "PERCENTAGE",
       discountValue: 10,
       usageLimit: 1,
@@ -161,8 +161,8 @@ export async function grantNewUserPromo(
 
   await createNotification(
     userId,
-    "🎁 Welcome promo unlocked!",
-    `Use code ${code} for 10% off your first ride. Valid for 14 days.`,
+    "Welcome Offer Available",
+    `Use code ${code} to enjoy 10% off your first ride. Valid for 14 days.`,
     "PROMO_GRANTED",
     undefined,
   );
@@ -171,7 +171,7 @@ export async function grantNewUserPromo(
     email,
     name,
     code,
-    "Welcome! 10% off your first ride.",
+    "10% off your first ride",
     10,
     "PERCENTAGE",
     expiresAt,

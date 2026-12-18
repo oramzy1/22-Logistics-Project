@@ -73,7 +73,7 @@ describe('driver tripFooter (replaces the hard-coded "Round Trip" sub-label)', (
 
   it('never labels an hourly ride as "Round Trip"', () => {
     const f = driver.tripFooter(hourly);
-    expect(f).toEqual({ label: 'ESTIMATED DURATION', value: '6 Hours', sub: '09:00 AM - 03:00 PM' });
+    expect(f).toEqual({ label: 'SCHEDULED DURATION', value: '6 Hours', sub: '09:00 AM - 03:00 PM' });
     expect(driver.tripFooter({ packageType: '3 Hours' }).sub).toBe('Hourly');
   });
 });

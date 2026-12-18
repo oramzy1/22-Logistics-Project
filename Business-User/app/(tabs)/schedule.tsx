@@ -2,7 +2,7 @@
 
 import { Calendar, ChevronRight, Clock, MapPinned, Plane } from "lucide-react-native";
 import { useAddOns } from "@/hooks/useAddOns";
-import React, { useMemo, useState, useEffect } from "react";
+import React, { useMemo, useRef, useState, useEffect } from "react";
 import {
   Alert,
   ScrollView,
@@ -12,11 +12,9 @@ import {
 } from "react-native";
 import { Text } from "../../components/AppText";
 import { LocationInput } from "@/src/ui/LocationInput";
-import { OutOfLGAModal } from "@/src/ui/OutOfLGAModal";
 import {
   PH_LGAS,
   STANDARD_SERVICE_LGAS,
-  OUT_OF_LGA_FEE,
   RIVERS_LGAS
 } from "@/src/utils/nigeriaLocations";
 
@@ -55,6 +53,8 @@ import { showToast } from "../utils/toast";
 import { TimeSlotPicker } from "@/src/ui/TimeSlotPicker";
 import { useInterstateRates } from "@/hooks/useInterstateRates";
 import { useServiceAreas } from "@/hooks/useServiceAreas";
+import { useBusiness } from "@/hooks/useBusiness";
+import { scheduledUnder, TripProfile, TripProfilePicker } from "@/src/ui/business/TripProfile";
 import { airportServiceLabel } from "@/src/utils/tripLabels";
 import { describeMultiDayFuel, resolveFuelQuote, resolveMultiDayFuel, type MultiDayFuelQuote } from "@/src/utils/fuel";
 
@@ -97,6 +97,10 @@ export default function ScheduleTabScreen() {
     return map;
   }, [serviceAreas.areas]);
   const { isBusiness } = useAuth();
+  // Staff of a company choose, per trip, whether it is a company or a personal trip.
+  const { business, refresh: refreshBusiness } = useBusiness();
+  const isMember = !!business && business.role !== "OWNER";
+  const [tripProfile, setTripProfile] = useState<TripProfile | null>(null);
   // const [pickupLocation, setPickupLocation] = useState("");
   // const [dropoffLocation, setDropoffLocation] = useState("");
   const [scheduleDateTime, setScheduleDateTime] = useState<Date | null>(null);
@@ -124,9 +128,6 @@ export default function ScheduleTabScreen() {
   const [pickupLGA, setPickupLGA] = useState("");
   const [dropoffStreet, setDropoffStreet] = useState("");
   const [dropoffLGA, setDropoffLGA] = useState("");
-  const [outOfLGATarget, setOutOfLGATarget] = useState<
-    "pickup" | "dropoff" | null
-  >(null);
   const [promoCode, setPromoCode] = useState("");
   const [promoResult, setPromoResult] = useState<{
     discountAmount: number;
@@ -168,10 +169,10 @@ const showFreeTextDropoff = !!interstateLocation || isInterState;
         bookingAmount: total,
       });
       setPromoResult(res.data);
-      showToast.success("Promo code applied!");
+      showToast.success("Promo code applied");
     } catch (err: any) {
       setPromoResult(null);
-      showToast.error("Invalid promo" + err?.response?.data?.message);
+      showToast.error("Invalid promo code", err?.response?.data?.message ?? "Please check the code and try again.");
       console.error("Promo validation error:", err?.response?.data ?? err);
     } finally {
       setPromoLoading(false);
@@ -307,7 +308,7 @@ const validatePickupSelection = (
     const minAllowed = getMinimumPickupDateTime();
      Alert.alert(
         "Restricted Time Slot",
-        `Please pick a time after ${formatTime(minAllowed)} - rides need 2 hours' notice for same day booking.`,
+        `Please select a time after ${formatTime(minAllowed)}. Same-day rides require at least 2 hours' notice.`,
       );
     return false;
   }
@@ -315,7 +316,7 @@ const validatePickupSelection = (
   if (!isWithinOperatingHours(combined)) {
      Alert.alert(
         "Restricted Time Slot",
-        `Pickup time must be between ${formatHourLabel(OPERATING_START_HOUR)} and ${formatHourLabel(OPERATING_END_HOUR)}.`,
+        `Pick-up time must be between ${formatHourLabel(OPERATING_START_HOUR)} and ${formatHourLabel(OPERATING_END_HOUR)}.`,
       );
     return false;
   }
@@ -359,7 +360,6 @@ const validatePickupSelection = (
   const handleLGASelect = (which: "pickup" | "dropoff", lga: string | null) => {
     if (which === "pickup") setPickupLGA(lga ?? "");
     else setDropoffLGA(lga ?? "");
-    if (lga && !PH_LGAS.includes(lga)) setOutOfLGATarget(which); // trigger modal
   };
 
   const visibleAddOns = useMemo(
@@ -448,13 +448,6 @@ const validatePickupSelection = (
     if (extrasEnabled && extras.customExtra.trim()) {
       lines.push({ key: "custom", label: `Other: ${extras.customExtra.trim()}`, amount: customExtraUnit });
     }
-
-    if (pickupLGA && !PH_LGAS.includes(pickupLGA)) {
-      lines.push({ key: "lga:pickup", label: `Pick-up outside PH (${pickupLGA})`, amount: OUT_OF_LGA_FEE });
-    }
-    if (!interstateLocation && dropoffLGA && !PH_LGAS.includes(dropoffLGA)) {
-      lines.push({ key: "lga:dropoff", label: `Drop-off outside PH (${dropoffLGA})`, amount: OUT_OF_LGA_FEE });
-    }
     return lines;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -511,6 +504,18 @@ const handlePickupDateChange = (date: Date) => {
   setPickupDate(date);
 };
 
+  // One submission at a time, so a double tap can't create two bookings.
+  const submitting = useRef(false);
+  const submitOnce = async () => {
+    if (submitting.current) return;
+    submitting.current = true;
+    try {
+      await handleSchedule();
+    } finally {
+      submitting.current = false;
+    }
+  };
+
   const handleSchedule = async () => {
     const errors: Record<string, boolean> = {};
 
@@ -521,10 +526,15 @@ if (!interstateLocation && !dropoffLGA && !isAirportSchedule) errors.dropoffLGA 
 if (!pickupDate) errors.pickupDate = true;
 if (!pickupTime) errors.pickupTime = true;
 if (askTripDirection && !tripDirection) errors.tripDirection = true;
+// Re-check with the server if the company hasn't loaded yet, so a staff trip is never recorded unasked.
+const company = business ?? (isBusiness ? null : await refreshBusiness());
+const mustPickProfile = !!company && company.role !== "OWNER";
+if (mustPickProfile && !tripProfile) errors.tripProfile = true;
 
 setFieldErrors(errors);
 
-
+    if (errors.tripProfile)
+      return Alert.alert("Missing field", "Please select whether this is a Company Trip or a Personal Trip.");
 
     if (!pickupStreet.trim())
       return Alert.alert(
@@ -563,7 +573,7 @@ setFieldErrors(errors);
       return Alert.alert(`${unavailable[0]} is not available yet`, unavailable[1]!);
     }
     if (askTripDirection && !tripDirection) {
-      return Alert.alert("Missing field", "Please choose whether this is a one-way or round trip.");
+      return Alert.alert("Missing field", "Please select a journey type: one-way or round trip.");
     }
     if (!pickupDate) {
       return Alert.alert("Missing field", "Please select a pick-up date.");
@@ -587,27 +597,27 @@ if (Object.keys(errors).length > 0) {
 }
 
 if (!combinedPickup) {
-  return Alert.alert("Missing field", "Please select a pickup date and pickup time.");
+  return Alert.alert("Missing field", "Please select a pick-up date and time.");
 }
 
 if (!isValidPickupDateTime(combinedPickup)) {
   return Alert.alert(
-    "Pickup time unavailable",
-    "Please choose a pickup time at least 2 hours from now.",
+    "Pick-up time unavailable",
+    "Please choose a pick-up time at least 2 hours from now.",
   );
 }
 
 if (!isWithinOperatingHours(combinedPickup)) {
   return Alert.alert(
     "Outside operating hours",
-    "Pickup time must be between 7:00 AM and 10:00 PM.",
+    "Pick-up time must be between 7:00 AM and 10:00 PM.",
   );
 }
 
 if (expectedDropoff && pkg !== "multi" && !isWithinOperatingHours(expectedDropoff)) {
   return Alert.alert(
     "Drop-off outside operating hours",
-    "Please choose an earlier pickup time or a shorter ride duration.",
+    "Please choose an earlier pick-up time or a shorter ride duration.",
   );
 }
 
@@ -656,11 +666,12 @@ multiDayTripType: isMultiSchedule ? multiDayTripType : undefined,
 multiDayCount: isMultiSchedule ? multiDayCount : undefined,
 tripDirection: askTripDirection ? tripDirection ?? undefined : undefined,
 expectedDropoffAt: expectedDropoff?.toISOString(),
-        // Structured locations: the server computes interstate / out-of-LGA fees from these.
+        // Structured locations: the server computes interstate fees from these.
         pickupLGA: pickupLGA || undefined,
         dropoffLGA: interstateLocation ? undefined : dropoffLGA || undefined,
         interstateState: interstateLocation?.label,
         interstateLGA: interstateLocation ? interstateLGA ?? undefined : undefined,
+        tripProfile: mustPickProfile ? tripProfile ?? undefined : undefined,
         outsidePH:
           !!interstateLocation ||
           (!!pickupLGA && !PH_LGAS.includes(pickupLGA)) ||
@@ -694,14 +705,6 @@ expectedDropoffAt: expectedDropoff?.toISOString(),
 
       const { payment, booking, pricing } = await createBooking(payload);
 
-      // Prefer the server's fee breakdown (authoritative); fall back for older servers.
-      const outOfLGAFeeValue =
-        pricing?.outOfLGAFee ??
-        (pickupLGA && !PH_LGAS.includes(pickupLGA) ? OUT_OF_LGA_FEE : 0) +
-          (!interstateLocation && dropoffLGA && !PH_LGAS.includes(dropoffLGA)
-            ? OUT_OF_LGA_FEE
-            : 0);
-
       const fuelAmountValue = fuelSelected ? fuelPriceForPackage() : 0;
 
 
@@ -733,9 +736,7 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
          // Server-computed line items (fallback: the on-screen estimate).
          priceItems: JSON.stringify(pricing?.items ?? lineItems),
          subtotal: String(pricing?.subtotal ?? total),
-         outOfLGAFee: outOfLGAFeeValue > 0
-      ? String(outOfLGAFeeValue)
-      : undefined,
+         scheduledUnder: mustPickProfile && tripProfile ? scheduledUnder(tripProfile, company?.companyName) : undefined,
           fuelAmount: fuelAmountValue > 0 ? String(fuelAmountValue) : undefined,
           pickupDate: pickupDate
             ? pickupDate.toISOString().split("T")[0]
@@ -748,6 +749,7 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
             selectedPackage === "multi" ? "Multi-Day" : undefined,
         },
       });
+      setTripProfile(null); // ask again for the next trip
     } catch (err: any) {
       console.error(
         "Booking error:",
@@ -779,6 +781,17 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
           <Text style={styles.h1}>
             {isAirportSchedule ? "Airport Schedule" : "Schedule Your Ride"}
           </Text>
+          {isMember && (
+            <>
+              <Text style={styles.h2}>Who is this trip for?</Text>
+              <TripProfilePicker
+                value={tripProfile}
+                onChange={setTripProfile}
+                companyName={business!.companyName}
+                error={fieldErrors.tripProfile && !tripProfile}
+              />
+            </>
+          )}
           {/* <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -838,13 +851,7 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
   })}
 </View>
           {!isAirportSchedule &&
-            (isBusiness ? (
-              <Text style={styles.h2}>
-                Plan Your Interstate Trip ({selectedTitle})
-              </Text>
-            ) : (
-              <Text style={styles.h2}>Trip Details Form ({selectedTitle})</Text>
-            ))}
+            <Text style={styles.h2}>Trip Details ({selectedTitle})</Text>}
             {isAirportSchedule && (
   <>
     <Text style={styles.h2}>Airport Service</Text>
@@ -880,7 +887,7 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
     />
 
     <DropdownInput
-      label="Duration"
+      label="Scheduled Duration"
       placeholder="Select number of days"
       value={`${multiDayCount} Day${multiDayCount > 1 ? "s" : ""}`}
       onSelect={(value: string) => setMultiDayCount(parseInt(value, 10))}
@@ -890,8 +897,8 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
     {askTripDirection && (
       <>
         <DropdownInput
-          label="Trip Direction"
-          placeholder="One-way or round trip?"
+          label="Journey Type"
+          placeholder="Select one-way or round trip"
           value={tripDirection}
           onSelect={setTripDirection}
           options={[
@@ -901,7 +908,7 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
         />
         {fieldErrors.tripDirection && !tripDirection ? (
           <Text style={{ color: "#dc2626", fontSize: 12, marginTop: -12, marginBottom: 12 }}>
-            Please choose one-way or round trip.
+            Please select a journey type.
           </Text>
         ) : null}
       </>
@@ -1088,7 +1095,7 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
           {!fuelApplies && (
             <InfoBanner
               variant="warning"
-              text="Note: you are responsible for fueling the vehicle during your trip."
+              text="Please note that customers are responsible for fueling the vehicle throughout the scheduled trip."
             />
           )}
           <View style={styles.rowBetween}>
@@ -1233,23 +1240,13 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
           /> */}
           <PrimaryButton
             title={isSubmitting ? "Scheduling..." : "Schedule Ride"}
-            onPress={handleSchedule}
+            onPress={submitOnce}
             marginTop
             disabled={isSubmitting}
           />
           <TouchableOpacity style={{ height: 12 }} activeOpacity={1} />
         </ScrollView>
       </View>
-      <OutOfLGAModal
-        visible={!!outOfLGATarget}
-        lgaName={outOfLGATarget === "pickup" ? pickupLGA : dropoffLGA}
-        onContinue={() => setOutOfLGATarget(null)}
-        onChangeDestination={() => {
-          if (outOfLGATarget === "pickup") setPickupLGA("");
-          else setDropoffLGA("");
-          setOutOfLGATarget(null);
-        }}
-      />
     </SafeAreaView>
   );
 }

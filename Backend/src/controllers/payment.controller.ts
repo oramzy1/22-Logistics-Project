@@ -13,8 +13,8 @@ async function flagMismatch(kind: string, id: string, txn: PaystackTxn, expected
   const detail = describeShortfall(txn, expected);
   console.error(`Webhook ${kind} ${id} amount mismatch: ${detail}`);
   await notifyAdmins(
-    "Payment amount mismatch",
-    `${kind} ${id}: ${detail}. Not marked as paid - please reconcile in Paystack.`,
+    "Payment Amount Mismatch",
+    `${kind} ${id}: ${detail}. This has not been marked as paid. Please reconcile it in Paystack.`,
     "PAYMENT_MISMATCH",
     kind === "Booking" ? id : undefined, // notification.bookingId is a Booking FK
   );

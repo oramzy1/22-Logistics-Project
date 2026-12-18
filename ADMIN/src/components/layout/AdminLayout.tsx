@@ -109,13 +109,13 @@ export function AdminLayout() {
     socket.on("admin:trip_delay", (payload: AdminSocketPayloads["admin:trip_delay"]) => {
       push({
         type: "new_booking",
-        title: "⚠️ Trip Delay",
-        body: `${payload.driverName ?? "Driver"} is ${payload.delayMinutes}min late on ${payload.trackingId}`,
+        title: "Trip Delay",
+        body: `${payload.driverName ?? "Driver"} is ${payload.delayMinutes} minutes late on ${payload.trackingId}`,
         link: "/live-trips",
         linkId: payload.bookingId,
       });
       toast.warning(`Trip Delay - ${payload.trackingId}`, {
-        description: `${payload.driverName} hasn't started yet (${payload.delayMinutes}min late). Phone: ${payload.driverPhone ?? "N/A"}`,
+        description: `${payload.driverName} hasn't started yet (${payload.delayMinutes} minutes late). Phone: ${payload.driverPhone ?? "N/A"}`,
         duration: 0, // persist until dismissed
         action: { label: "View", onClick: () => setNotifOpen(true) },
       });

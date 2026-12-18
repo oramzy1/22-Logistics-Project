@@ -179,11 +179,11 @@ export const sendWelcomeEmail = async (
 
   sendEmail(
     email,
-    `Welcome to 22Logistics, ${name}!`,
+    `Welcome to 22Logistics, ${name}`,
     `
     <div style="font-family:sans-serif;max-width:480px;margin:auto;padding:32px;border:1px solid #eee;border-radius:16px">
       ${emailHeader()}
-      <h2 style="color:#0B1B2B;margin-bottom:8px">Welcome aboard, ${name}! 🎉</h2>
+      <h2 style="color:#0B1B2B;margin-bottom:8px">Welcome, ${name}</h2>
       <p style="color:#374151;line-height:1.6">
         Your account has been created successfully. ${roleMsg}
       </p>
@@ -208,30 +208,27 @@ export const sendDriverStatusEmail = async (
 ) => {
   const statusMap = {
     ARRIVED: {
-      emoji: "📍",
       heading: "Driver Has Arrived",
-      body: `${driverName} has arrived at your pickup location. Please head out now.`,
+      body: `${driverName} has arrived at your pick-up location. Please proceed to the vehicle.`,
     },
     IN_PROGRESS: {
-      emoji: "🚗",
       heading: "Your Ride Has Started",
-      body: `${driverName} has started your trip. Sit back and enjoy the ride!`,
+      body: `${driverName} has started your trip. We wish you a safe journey.`,
     },
     COMPLETED: {
-      emoji: "✅",
       heading: "Trip Completed",
-      body: `Your trip with ${driverName} has been completed. Thank you for riding with 22Logistics!`,
+      body: `Your trip with ${driverName} has been completed. Thank you for riding with 22Logistics.`,
     },
   };
-  const { emoji, heading, body } = statusMap[status];
+  const { heading, body } = statusMap[status];
 
   sendEmail(
     email,
-    `${emoji} ${heading} - Booking ${trackingId}`,
+    `${heading} - Booking ${trackingId}`,
     `
     <div style="font-family:sans-serif;max-width:480px;margin:auto;padding:32px;border:1px solid #eee;border-radius:16px">
       ${emailHeader()}
-      <h2 style="color:#0B1B2B">${emoji} ${heading}</h2>
+      <h2 style="color:#0B1B2B">${heading}</h2>
       <p style="color:#374151">Hi <strong>${customerName}</strong>, ${body}</p>
       <div style="background:#F9F6F0;border-radius:12px;padding:16px;margin:20px 0;border-left:4px solid #E4C77B">
         <p style="margin:0;color:#6B7280;font-size:13px">Booking ID: <strong style="color:#0B1B2B">${trackingId}</strong></p>
@@ -258,12 +255,12 @@ export const sendTripCompletionEmail = async (
 
   sendEmail(
     email,
-    "Your 22Logistics trip is complete!",
+    "Your 22Logistics trip is complete",
     `
     <div style="font-family:sans-serif;max-width:480px;margin:auto;padding:32px;border:1px solid #eee;border-radius:16px">
       ${emailHeader()}
-      <h2 style="color:#0B1B2B">Trip Completed ✅</h2>
-      <p style="color:#374151">Hi <strong>${name}</strong>, thank you for riding with us!</p>
+      <h2 style="color:#0B1B2B">Trip Completed</h2>
+      <p style="color:#374151">Hi <strong>${name}</strong>, thank you for riding with us.</p>
  
       <div style="background:#F9F6F0;border-radius:12px;padding:20px;margin:20px 0">
         <table style="width:100%;border-collapse:collapse">
@@ -338,7 +335,7 @@ export const sendSupportRequestEmail = async (
       "We received your message - 22Logistics Support",
       `
       <div style="font-family:sans-serif;max-width:480px;margin:auto;padding:32px;border:1px solid #eee;border-radius:16px">
-        <h2 style="color:#0B1B2B">We got your message, ${userName}!</h2>
+        <h2 style="color:#0B1B2B">We have received your message, ${userName}</h2>
         <p style="color:#374151">Our team will review your request and get back to you within 24 hours.</p>
         <div style="background:#F9F6F0;border-radius:12px;padding:16px;margin:16px 0;border-left:4px solid #E4C77B">
           <p style="color:#6B7280;font-size:13px;margin:0"><strong>Subject:</strong> ${subject}</p>
@@ -360,11 +357,11 @@ export const sendTripDelayEmail = async (
 ) => {
   sendEmail(
     adminEmail,
-    `⚠️ Trip Delay Alert - ${trackingId}`,
+    `Trip Delay Alert - ${trackingId}`,
     `
     <div style="font-family:sans-serif;max-width:480px;margin:auto;padding:32px;border:1px solid #eee;border-radius:16px">
       ${emailHeader()}
-      <h2 style="color:#EF4444">Trip Delay Alert ⚠️</h2>
+      <h2 style="color:#EF4444">Trip Delay Alert</h2>
       <p style="color:#374151">A driver has not started their assigned trip on time.</p>
       <div style="background:#FEF2F2;border-radius:12px;padding:20px;margin:20px 0;border-left:4px solid #EF4444">
         <table style="width:100%;border-collapse:collapse">
@@ -403,11 +400,11 @@ export const sendPromoEmail = async (
 
   sendEmail(
     email,
-    `🎉 You've earned a promo - ${discountLabel} off your next ride!`,
+    `You have earned ${discountLabel} off your next ride`,
     `
     <div style="font-family:sans-serif;max-width:480px;margin:auto;padding:32px;border:1px solid #eee;border-radius:16px">
       ${emailHeader()}
-      <h2 style="color:#0B1B2B">You've earned a reward, ${name}! 🎉</h2>
+      <h2 style="color:#0B1B2B">You have earned a reward, ${name}</h2>
       <p style="color:#374151">${description}</p>
       <div style="background:#FBF7EC;border:2px dashed #E4C77B;border-radius:12px;padding:24px;text-align:center;margin:24px 0">
         <p style="color:#6B7280;font-size:13px;margin:0 0 8px">Your promo code</p>
@@ -464,7 +461,7 @@ export const sendAdminNewBookingEmail = async (
 
   sendEmail(
     adminEmail,
-    `📦 New Booking - ${trackingId}`,
+    `New Booking - ${trackingId}`,
     `
     <div style="font-family:sans-serif;max-width:600px;margin:auto;padding:32px;border:1px solid #eee;border-radius:16px">
       ${emailHeader()}
@@ -476,7 +473,7 @@ export const sendAdminNewBookingEmail = async (
           <tr><td style="color:#6B7280;font-size:13px;padding:6px 0">Package</td><td style="color:#111;font-weight:600">${packageType}</td></tr>
           ${extraRow("Airport Service", airportText)}
           ${extraRow("Multi-Day Trip Type", multiDayText)}
-          ${extraRow("Duration", d.duration)}
+          ${extraRow("Scheduled Duration", d.duration)}
           <tr><td style="color:#6B7280;font-size:13px;padding:6px 0">Date</td><td style="color:#111;font-weight:600">${new Date(scheduledAt).toLocaleString("en-NG")}</td></tr>
           <tr><td style="color:#6B7280;font-size:13px;padding:6px 0">Pick-up</td><td style="color:#111;font-weight:600">${escapeHtml(pickupAddress)}</td></tr>
           <tr><td style="color:#6B7280;font-size:13px;padding:6px 0">Drop-off</td><td style="color:#111;font-weight:600">${escapeHtml(dropoffAddress)}</td></tr>
@@ -514,7 +511,7 @@ export const sendAdminBookingStatusEmail = async (
 
   sendEmail(
     adminEmail,
-    `🔔 Booking ${trackingId} - Status: ${newStatus}`,
+    `Booking ${trackingId} - Status: ${newStatus}`,
     `
     <div style="font-family:sans-serif;max-width:480px;margin:auto;padding:32px;border:1px solid #eee;border-radius:16px">
       ${emailHeader()}
@@ -547,7 +544,7 @@ export const sendExtensionEmail = async (
   const isAdmin = role === "admin";
 
   const subject = isAdmin
-    ? `🔄 Trip Extension Payment - ${trackingId}`
+    ? `Trip Extension Payment - ${trackingId}`
     : isDriver
       ? `Trip Extended - ${trackingId}`
       : `Your trip has been extended - ${trackingId}`;
@@ -556,7 +553,7 @@ export const sendExtensionEmail = async (
     ? "Trip Extension Received"
     : isDriver
       ? "Trip Extended by Customer"
-      : "Trip Extension Confirmed ✅";
+      : "Trip Extension Confirmed";
 
   const intro = isAdmin
     ? `A customer has paid for a trip extension.`
@@ -636,8 +633,8 @@ export const sendBusinessInviteEmail = async (
           <li>Go to <strong>Account → Join a Company</strong> and enter your invitation code.</li>
         </ol>
         <p style="color:#6B7280;font-size:13px;margin:10px 0 0">
-          Already use 22Logistics with this email? The invitation is waiting in the app under
-          <strong>Account → Join a Company</strong>; tap Accept, no code needed.
+          Already have a 22Logistics account with this email? Your invitation is available in the app under
+          <strong>Account → Join a Company</strong>. Tap Accept; no code is required.
         </p>
       </div>
       <div style="text-align:center">

@@ -70,7 +70,7 @@ export default function CompleteDriverProfileScreen() {
       }
 
       await refreshUser();
-      showToast.success("License submitted! Pending admin verification.");
+      showToast.success("License submitted. It is pending admin verification.");
       router.replace("/(tabs)");
     } catch (err: any) {
       setError(err?.message || "Failed. Please try again.");

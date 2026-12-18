@@ -175,8 +175,8 @@ export const requestUpgradeAsDriver = async (
 
     await createNotification(
       booking.customer.id,
-      "✈️ Airport Upgrade Available",
-      `Your driver suggests upgrading to an Airport ride. Difference: ₦${upgradeAmount.toLocaleString()}`,
+      "Airport Upgrade Available",
+      `Your driver has recommended an upgrade to an Airport Schedule for an additional ₦${upgradeAmount.toLocaleString()}.`,
       "TRIP_UPGRADE_REQUESTED",
       bookingId,
     );
@@ -184,10 +184,10 @@ export const requestUpgradeAsDriver = async (
     // Email customer
     sendEmail(
       booking.customer.email,
-      `✈️ Airport Ride Upgrade - ${booking.trackingId}`,
+      `Airport Ride Upgrade - ${booking.trackingId}`,
       `
       <div style="font-family:sans-serif;max-width:480px;margin:auto;padding:32px;border:1px solid #eee;border-radius:16px">
-        <h2 style="color:#0B1B2B">Airport Upgrade Available ✈️</h2>
+        <h2 style="color:#0B1B2B">Airport Upgrade Available</h2>
         <p style="color:#374151">Hi <strong>${booking.customer.name}</strong>, your driver <strong>${booking.driver?.name}</strong> has suggested upgrading your trip to an Airport ride.</p>
         <div style="background:#F9F6F0;border-radius:12px;padding:20px;margin:20px 0;border-left:4px solid #E4C77B">
           <p style="margin:0;color:#6B7280;font-size:13px">Upgrade cost: <strong style="color:#0B1B2B">₦${upgradeAmount.toLocaleString()}</strong></p>
@@ -207,14 +207,14 @@ export const requestUpgradeAsDriver = async (
     admins.forEach((a) =>
       sendEmail(
         a.email,
-        `✈️ Upgrade Requested - ${booking.trackingId}`,
+        `Upgrade Requested - ${booking.trackingId}`,
         `<p>Driver <strong>${booking.driver?.name}</strong> requested an airport upgrade for booking <strong>${booking.trackingId}</strong> (Customer: ${booking.customer.name}). Upgrade amount: ₦${upgradeAmount.toLocaleString()}</p>`,
       ),
     );
 
     await notifyAdmins(
       "Airport Upgrade Requested",
-      `Driver requested upgrade for ${booking.trackingId} - ₦${upgradeAmount.toLocaleString()}`,
+      `A driver has requested an airport upgrade for ${booking.trackingId} (₦${upgradeAmount.toLocaleString()}).`,
       "BOOKING_UPDATED",
       bookingId,
     );
@@ -364,8 +364,8 @@ export async function finalizeUpgradePayment(upgradeId: string) {
     // Notify customer
     await createNotification(
       booking.customerId,
-      "✈️ Upgrade Confirmed!",
-      `Your trip has been upgraded to ${serviceText}. Total: ₦${upgrade.totalAmount.toLocaleString()}`,
+      "Upgrade Confirmed",
+      `Your trip has been upgraded to ${serviceText}. Your new total is ₦${upgrade.totalAmount.toLocaleString()}.`,
       "TRIP_UPGRADED",
       booking.id,
     );
@@ -374,8 +374,8 @@ export async function finalizeUpgradePayment(upgradeId: string) {
     if (booking.driverId && booking.driver) {
       await createNotification(
         booking.driverId,
-        "✈️ Trip Upgraded",
-        `${booking.customer.name} upgraded to ${serviceText}. New total: ₦${upgrade.totalAmount.toLocaleString()}`,
+        "Trip Upgraded",
+        `${booking.customer.name} has upgraded to ${serviceText}. The new total is ₦${upgrade.totalAmount.toLocaleString()}.`,
         "TRIP_UPGRADED",
         booking.id,
       );
@@ -396,10 +396,10 @@ export async function finalizeUpgradePayment(upgradeId: string) {
     // Email customer
     sendEmail(
       booking.customer.email,
-      `✈️ Airport Upgrade Confirmed - ${trackingId}`,
+      `Airport Upgrade Confirmed - ${trackingId}`,
       `
       <div style="font-family:sans-serif;max-width:480px;margin:auto;padding:32px;border:1px solid #eee;border-radius:16px">
-        <h2 style="color:#0B1B2B">Upgrade Confirmed ✈️</h2>
+        <h2 style="color:#0B1B2B">Upgrade Confirmed</h2>
         <p style="color:#374151">Hi <strong>${booking.customer.name}</strong>, your trip has been upgraded to <strong>${serviceText}</strong>.</p>
         <div style="background:#F9F6F0;border-radius:12px;padding:20px;margin:20px 0;border-left:4px solid #E4C77B">
           <table style="width:100%;border-collapse:collapse">
@@ -422,7 +422,7 @@ export async function finalizeUpgradePayment(upgradeId: string) {
     admins.forEach((a) =>
       sendEmail(
         a.email,
-        `✈️ Upgrade Paid - ${trackingId}`,
+        `Upgrade Paid - ${trackingId}`,
         `<p>Booking <strong>${trackingId}</strong> upgraded to ${serviceText}. Customer: ${booking.customer.name}. Upgrade: ₦${upgrade.upgradeAmount.toLocaleString()}. New total: ₦${upgrade.totalAmount.toLocaleString()}</p>`,
       ),
     );

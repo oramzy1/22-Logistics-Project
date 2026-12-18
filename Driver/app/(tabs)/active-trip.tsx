@@ -332,7 +332,7 @@ const fetchStops = async (bookingId: string) => {
                   });
                   Alert.alert(
                     "Sent",
-                    "Customer has been notified to upgrade to Airport ride.",
+                    "The customer has been notified of the airport upgrade.",
                   );
                 } catch (err: any) {
                   Alert.alert(

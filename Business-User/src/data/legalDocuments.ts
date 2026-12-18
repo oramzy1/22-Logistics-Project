@@ -1462,7 +1462,7 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
             items: [
               "Please schedule rides at least 2 hours in advance whenever possible.",
               "Standard operating hours begin with a 7:00 AM first ride, and all scheduled services are designed to conclude by 10:00 PM.",
-              "Travel outside Port Harcourt LGA or Obio/Akpor LGA may attract additional charges.",
+              "Trips within Rivers State attract no extra location charge. Inter-state trips are priced by destination state.",
               "Standalone airport schedules include fueling in the published fare. Airport add-ons to an existing duration-based schedule may follow different pricing rules as displayed in the app.",
             ],
           },

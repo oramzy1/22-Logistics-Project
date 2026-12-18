@@ -40,12 +40,12 @@ import {
   ShieldCheck,
   Building2,
   BookOpen,
-  Receipt,
   Users,
   BarChart3,
   KeyRound,
 } from "lucide-react-native";
 import { useBusiness } from "@/hooks/useBusiness";
+import { NairaReceipt } from "@/src/ui/NairaReceiptIcon";
 import { useBookings } from "@/context/BookingContext";
 import { BusinessService } from "@/api/business.service";
 import { ROLE_LABEL } from "@/src/ui/business/BusinessUI";
@@ -271,7 +271,7 @@ const OAuthActionModal = ({
       setStep("verifyNewEmail");
       showToast.success("Verification code sent to your new email");
     } catch (err: any) {
-      showToast.error(err?.response?.data?.message || "Failed");
+      showToast.error(err?.response?.data?.message || "Something went wrong. Please try again.");
     } finally {
       hideLoading();
     }
@@ -283,11 +283,11 @@ const OAuthActionModal = ({
       await UserService.confirmEmailChange(newEmailOtp);
       await signOut(); // force logout after email change
       showToast.success(
-        "Email changed! Please sign in with your new credentials.",
+        "Email changed. Please sign in with your new credentials.",
       );
       onEmailChangeComplete(); // triggers clearAuthData + redirect
     } catch (err: any) {
-      showToast.error(err?.response?.data?.message || "Failed");
+      showToast.error(err?.response?.data?.message || "Something went wrong. Please try again.");
     } finally {
       hideLoading();
     }
@@ -576,7 +576,7 @@ export default function AccountTabScreen() {
                     await clearAuthData();
                     setTimeout(() => router.replace("/(auth)/sign-in"), 0);
                   } catch (err: any) {
-                    showToast.error(err?.response?.data?.message || "Failed");
+                    showToast.error(err?.response?.data?.message || "Something went wrong. Please try again.");
                   } finally {
                     hideLoading();
                   }
@@ -639,9 +639,9 @@ export default function AccountTabScreen() {
           try {
             await signOut();
             setTimeout(() => router.replace("/(auth)/sign-in"), 0);
-            showToast.success("Signed out successfully", "See you Soon!");
+            showToast.success("Signed out successfully", "See you soon.");
           } catch (err) {
-            showToast.error("Failed to Sign out");
+            showToast.error("Failed to sign out");
           } finally {
             hideLoading();
           }
@@ -685,7 +685,7 @@ const handleReferFriend = async () => {
   const firstName = user?.name?.trim().split(" ")[0] || "A friend";
   await Share.share({
     title: "Join me on 22 Logistics",
-    message: `Hi! 👋 ${firstName} is inviting you to try 22 Logistics for reliable scheduled rides! Download the app here: https://play.google.com/store/apps/details?id=com.vendoramarketplace.logistics`,
+    message: `Hello, ${firstName} is inviting you to try 22 Logistics for reliable scheduled rides. Download the app here: https://play.google.com/store/apps/details?id=com.vendoramarketplace.logistics`,
   });
 };
 
@@ -707,7 +707,7 @@ const handleSwitchToBusiness = async () => {
   }
   Alert.alert(
     "Switch to Business Mode",
-    "Your saved business details will be used. Trips you schedule in Business Mode are recorded for your company, separate from your personal trips.",
+    "Your saved business details will be applied automatically. All trips scheduled in Business Mode will be recorded under your company account and kept separate from your personal trips.",
     [
       { text: "Cancel", style: "cancel" },
       {
@@ -929,7 +929,7 @@ const handleSwitchToIndividual = async () => {
               onPress={() => router.push("/screens/business-usage")}
             />
             <ListItem
-              icon={Receipt}
+              icon={NairaReceipt}
               title="Invoices"
               subtitle="Download invoices and monthly statements"
               onPress={() => router.push("/screens/business-invoices")}
@@ -1079,11 +1079,11 @@ const handleSwitchToIndividual = async () => {
 
         <AccordionItem title="LEGAL" icon={Shield}>
           {[
-            { icon: FileText, title: "Terms & Condition", id: "terms" },
+            { icon: FileText, title: "Terms & Conditions", id: "terms" },
             { icon: Shield, title: "Privacy Policy", id: "privacy" },
             { icon: ScrollText, title: "Platform Use Policy", id: "platform-use" },
             {
-              icon: Receipt,
+              icon: NairaReceipt,
               title: "Cancellation & Refund Policy",
               id: "cancellation-refund",
             },
@@ -1494,7 +1494,7 @@ const handleSwitchToIndividual = async () => {
                           );
                         } catch (err: any) {
                           showToast.error(
-                            err?.response?.data?.message || "Failed",
+                            err?.response?.data?.message || "Something went wrong. Please try again.",
                           );
                         } finally {
                           hideLoading();

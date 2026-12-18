@@ -254,7 +254,7 @@ describe('paystackWebhook', () => {
     expect(h.prisma.booking.updateMany).not.toHaveBeenCalled();
     expect(h.emit).not.toHaveBeenCalledWith('ride:new_request', expect.anything());
     expect(h.notifyAdmins).toHaveBeenCalledWith(
-      'Payment amount mismatch', expect.stringContaining('bk-1'), 'PAYMENT_MISMATCH', 'bk-1',
+      'Payment Amount Mismatch', expect.stringContaining('bk-1'), 'PAYMENT_MISMATCH', 'bk-1',
     );
     expect(res.sendStatus).toHaveBeenCalledWith(200); // a retry can't fix the amount
     spy.mockRestore();

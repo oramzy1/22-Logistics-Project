@@ -1,3 +1,4 @@
+import { scheduledUnder, tripProfileOf } from "@/src/ui/business/TripProfile";
 import { TripExtension, useBookings } from "@/context/BookingContext";
 import { AppHeader } from "@/src/ui/AppHeader";
 import { colors, radius, spacing, text } from "@/src/ui/theme";
@@ -42,6 +43,11 @@ export default function PaymentHistoryScreen() {
   const paidExtensions = extensions.filter((e) => e.paymentStatus === "PAID");
   const upgrade = booking?.upgrade;
 
+  // Shown when the user has company trips, so both kinds are labelled.
+  const under =
+    booking && bookings.some((b) => b.rideType === "BUSINESS")
+      ? scheduledUnder(tripProfileOf(booking), booking.business?.companyName)
+      : "";
   const addOnsText = booking?.addOns?.join(", ") ?? "";
   const airportServiceText = airportServiceLabel(booking?.airportService);
   const multiDayTripTypeText = multiDayTripLabel(booking?.multiDayTripType);
@@ -63,7 +69,7 @@ export default function PaymentHistoryScreen() {
       const grandTotal = booking?.totalAmount ?? 0;
 
       const html = `
-      <html><body style="font-family:sans-serif;padding:32px;max-width:600px;margin:auto">
+      <html><head><meta charset="utf-8"/></head><body style="font-family:sans-serif;padding:32px;max-width:600px;margin:auto">
         <div style="text-align:center;background:#f0f0f0;padding:20px;border-radius:12px;margin-bottom:24px">
           <img src="${logoDataUri}" style="height:48px;object-fit:contain;margin-bottom:8px" />
           <p style="color:#0B1B2B;margin:4px 0 0;font-size:13px">Official Receipt</p>
@@ -71,6 +77,8 @@ export default function PaymentHistoryScreen() {
         <table style="width:100%;border-collapse:collapse;margin-bottom:24px">
           <tr><td style="padding:10px 0;border-bottom:1px solid #F1F5F9;color:#6B7280">Invoice Number</td>
               <td style="padding:10px 0;border-bottom:1px solid #F1F5F9;font-weight:700;text-align:right">22LOG${booking?.id.slice(-8).toUpperCase()}</td></tr>
+          ${under ? `<tr><td style="padding:10px 0;border-bottom:1px solid #F1F5F9;color:#6B7280">Scheduled Under</td>
+              <td style="padding:10px 0;border-bottom:1px solid #F1F5F9;font-weight:700;text-align:right">${under}</td></tr>` : ""}
           <tr><td style="padding:10px 0;border-bottom:1px solid #F1F5F9;color:#6B7280">Package</td>
               <td style="padding:10px 0;border-bottom:1px solid #F1F5F9;font-weight:700;text-align:right">${booking?.packageType}</td></tr>
           <tr><td style="padding:10px 0;border-bottom:1px solid #F1F5F9;color:#6B7280">Date</td>
@@ -241,7 +249,7 @@ ${
         {/* Billing Header */}
         <View style={styles.billingHeader}>
           <View>
-            <Text style={styles.billingTitle}>BILLING Details</Text>
+            <Text style={styles.billingTitle}>Billing Details</Text>
             <Text style={styles.billingRideType}>{booking.packageType}</Text>
           </View>
           <View style={{ alignItems: "flex-end" }}>
@@ -285,6 +293,7 @@ ${
 
         {/* Detail Rows */}
         <View style={styles.card}>
+          {under ? <Row label="Scheduled under" value={under} /> : null}
           <Row label="Schedule date" value={formattedDate} />
           <Row label="Schedule time" value={formattedTime} />
           {airportServiceText ? (
@@ -296,8 +305,8 @@ ${
           {booking.duration ? (
             <Row label="Time Slot" value={booking.duration} />
           ) : null}
-          <Row label="Pick up location" value={booking.pickupAddress} />
-          <Row label="Drop off location" value={booking.dropoffAddress} />
+          <Row label="Pick-up location" value={booking.pickupAddress} />
+          <Row label="Drop-off location" value={booking.dropoffAddress} />
           {addOnsText ? (
             <Row label="Add-ons selected" value={addOnsText} />
           ) : null}
@@ -330,7 +339,7 @@ ${
             valueStyle={{ color: booking.driver ? "#22C55E" : "#F59E0B" }}
           />
           <Row
-            label="Status Badge"
+            label="Trip Status"
             value={
               booking.status === "CANCELLED"
                 ? "Cancel"

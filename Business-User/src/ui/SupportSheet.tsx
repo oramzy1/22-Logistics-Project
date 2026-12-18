@@ -190,7 +190,7 @@ function SupportForm({
         category: SUBJECT_TO_CATEGORY[subject] ?? "OTHER",
         screenshotUri: screenshot ?? undefined,
       });
-      showToast.success("Ticket created! We'll reply in the app shortly.");
+      showToast.success("Your ticket has been created. We will reply in the app shortly.");
       setSubject("");
       setDescription("");
       setScreenshot(null);

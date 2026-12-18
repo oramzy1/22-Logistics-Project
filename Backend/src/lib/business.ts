@@ -5,8 +5,9 @@
 //   ADMIN    manage staff; see all company schedules, reports, usage, invoices
 //   MANAGER  see their department's schedules, reports, usage, invoices
 //   STAFF    schedule rides; see their own schedules and invoices
-// Every booking a member makes is a company booking (businessId, memberId and
-// the member's department are stored on it), which is what reports group by.
+// A member's Company Trips store businessId, memberId and department, which is
+// what reports group by. Their Personal Trips store none of these, so they
+// never reach company schedules, reports, invoices, usage or limits.
 import crypto from "crypto";
 import { MemberRole, Prisma } from "@prisma/client";
 import prisma from "./prisma";
@@ -86,6 +87,24 @@ export function bookingScope(ctx: BusinessContext): Prisma.BookingWhereInput {
   if (ctx.role === "MANAGER" && ctx.department)
     return { businessId: ctx.businessId, OR: [{ department: ctx.department }, { customerId: ctx.userId }] };
   return { businessId: ctx.businessId, customerId: ctx.userId };
+}
+
+/**
+ * Who a new booking belongs to. Owners: their account mode decides. Staff:
+ * the "Company Trip" / "Personal Trip" choice (older app builds don't send
+ * it and keep booking company trips).
+ */
+export function resolveTripProfile(
+  ctx: BusinessContext | null,
+  tripProfile: unknown,
+): { business: BusinessContext | null; error?: string } {
+  if (tripProfile === "PERSONAL" && ctx?.memberId) return { business: null };
+  if (tripProfile === "COMPANY" && !ctx)
+    return {
+      business: null,
+      error: "You no longer have access to schedule company trips. Please select Personal Trip or contact your company administrator.",
+    };
+  return { business: ctx };
 }
 
 /** Which members this person may see in usage/report breakdowns. */

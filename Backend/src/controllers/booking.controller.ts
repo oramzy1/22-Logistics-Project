@@ -29,7 +29,7 @@ import {
 } from "../lib/locationFees";
 import { getInterstateRateMap } from "../lib/interstateRates";
 import { assertServiceable, getBlockedAreas, ServiceAreaError } from "../lib/serviceAreas";
-import { getBusinessContext, isBusinessProfileComplete, memberSpendThisMonth } from "../lib/business";
+import { getBusinessContext, isBusinessProfileComplete, memberSpendThisMonth, resolveTripProfile } from "../lib/business";
 
 
 const OPERATING_START_HOUR = 7;
@@ -82,6 +82,7 @@ export const createBooking = async (req: AuthRequest, res: Response) => {
        multiDayTripType, expectedDropoffAt, promoCode,
        multiDayCount,
       tripDirection,
+      tripProfile,
       addOns: legacyAddOns,
     } = req.body;
 
@@ -93,25 +94,28 @@ export const createBooking = async (req: AuthRequest, res: Response) => {
     });
     if (!customer) return res.status(404).json({ message: "User not found" });
 
-    // Company owner or an active staff member: this is a company schedule.
-    const business = await getBusinessContext(customerId);
+    // Company owner, or staff booking a Company Trip: a company schedule.
+    // Staff can also book a Personal Trip, which the company never sees.
+    const profile = resolveTripProfile(await getBusinessContext(customerId), tripProfile);
+    if (profile.error) return res.status(403).json({ message: profile.error });
+    const business = profile.business;
     const rideType = customer.role === "BUSINESS" || business ? "BUSINESS" : "INDIVIDUAL";
     const pickupAt = new Date(scheduledAt);
 const minPickupAt = new Date(Date.now() + ADVANCE_BOOKING_HOURS * 60 * 60 * 1000);
 
 if (Number.isNaN(pickupAt.getTime())) {
-  return res.status(400).json({ message: "Invalid pickup time" });
+  return res.status(400).json({ message: "Invalid pick-up time" });
 }
 
 if (pickupAt < minPickupAt) {
   return res.status(400).json({
-    message: "Pickup time must be at least 2 hours from now.",
+    message: "Pick-up time must be at least 2 hours from now.",
   });
 }
 
 if (!withinOperatingHours(pickupAt)) {
   return res.status(400).json({
-    message: "Pickup time must be between 7:00 AM and 10:00 PM.",
+    message: "Pick-up time must be between 7:00 AM and 10:00 PM.",
   });
 }
 
@@ -120,7 +124,7 @@ if (rideHours) {
   const endsAt = new Date(pickupAt.getTime() + rideHours * 60 * 60 * 1000);
   if (!withinOperatingHours(endsAt)) {
     return res.status(400).json({
-      message: "This ride would end after 10:00 PM. Please choose an earlier pickup time.",
+      message: "This ride would end after 10:00 PM. Please choose an earlier pick-up time.",
     });
   }
 }
@@ -236,7 +240,7 @@ if (rideHours) {
           fuelLitres = q.litres;
           addOnLabels.push(label);
         } else if (!mandatory) {
-          return res.status(400).json({ message: "Fueling isn't available for this destination yet. Please untick it." });
+          return res.status(400).json({ message: "Pre-paid fueling is not yet available for this destination. Please deselect it to continue." });
         } // mandatory but not configured by admin yet: proceed without fuel
       }
     }
@@ -265,7 +269,7 @@ if (rideHours) {
       if (spent + finalAmount > business.monthlyLimit) {
         const left = Math.max(0, business.monthlyLimit - spent);
         return res.status(403).json({
-          message: `This schedule (₦${finalAmount.toLocaleString("en-NG")}) is above your remaining company allowance for this month (₦${left.toLocaleString("en-NG")}). Please contact your company administrator.`,
+          message: `This schedule (₦${finalAmount.toLocaleString("en-NG")}) is above your remaining company allowance for this month (₦${left.toLocaleString("en-NG")}). Please contact your company administrator, or schedule this as a Personal Trip.`,
         });
       }
     }
@@ -365,7 +369,7 @@ if (rideHours) {
         items,
         subtotal: preDiscountTotal,
         interstateFee: location.interstateFee,
-        outOfLGAFee: location.outOfLGAFee,
+        outOfLGAFee: 0, // no longer charged; kept for older app builds
         discountAmount,
         totalAmount: finalAmount,
       },
@@ -434,6 +438,7 @@ export const getBookings = async (req: AuthRequest, res: Response) => {
         },
         upgrade: true,
         stops: { orderBy: { createdAt: "asc" } },
+        business: { select: { companyName: true } },
       },
     });
     res.json(bookings);
@@ -664,8 +669,8 @@ export async function finalizeBookingPayment(bookingId: string) {
   );
 
   await notifyAdmins(
-    "New Booking Payment",
-    `₦${updated.totalAmount?.toLocaleString()} · ${service} · ${updated.rideType}${updated.customer?.name ? ` from ${updated.customer.name}` : ""}`,
+    "New Booking Payment Received",
+    `₦${updated.totalAmount?.toLocaleString()} · ${service} · ${updated.rideType === "BUSINESS" ? "Business" : "Individual"}${updated.customer?.name ? ` from ${updated.customer.name}` : ""}`,
     "NEW_BOOKING",
     updated.id,
   );
@@ -766,7 +771,7 @@ export const endTrip = async (req: AuthRequest, res: Response) => {
     await createNotification(
       booking.customerId,
       "Trip Completed",
-      `Your ${booking.packageType} trip has been completed. Thank you for riding with us!`,
+      `Your ${booking.packageType} trip has been completed. Thank you for riding with 22 Logistics.`,
       "BOOKING_COMPLETED",
       id,
     );

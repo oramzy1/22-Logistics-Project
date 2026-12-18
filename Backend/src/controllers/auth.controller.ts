@@ -426,7 +426,7 @@ export const googleAuth = async (req: Request, res: Response) => {
       if (!user.isVerified) {
         return res.status(403).json({
           message:
-            "Account is not Verified. Please check email for verification code.",
+            "Your account is not verified. Please check your email for the verification code.",
         });
       }
     } else {
@@ -558,7 +558,7 @@ export const appleAuth = async (req: Request, res: Response) => {
       if (!user.isVerified) {
         return res.status(403).json({
           message:
-            "Account is not Verified. Please check email for verification code.",
+            "Your account is not verified. Please check your email for the verification code.",
         });
       }
     } else {

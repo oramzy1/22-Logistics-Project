@@ -114,8 +114,8 @@ export async function runReminderCheck() {
       ) {
         await markReminder(booking.id, "unaccepted_60");
         await notifyAdmins(
-          "⚠️ Ride Unaccepted - 1 Hour to Start",
-          `Booking ${trackingId} for ${booking.packageType} at ${booking.duration} has no driver yet. 60 minutes to slot time.`,
+          "No Driver Assigned: 1 Hour to Start",
+          `Booking ${trackingId} for ${booking.packageType} at ${booking.duration} does not have a driver yet. The trip starts in 60 minutes.`,
           "BOOKING_REMINDER",
           booking.id,
         );
@@ -126,11 +126,11 @@ export async function runReminderCheck() {
         admins.forEach((a) =>
           sendReminderNotification(
             "",
-            `⚠️ Unaccepted Ride - 1hr to Start`,
-            `Booking ${trackingId} (${booking.packageType}) starts at ${booking.duration}. No driver assigned yet.`,
+            "No Driver Assigned: 1 Hour to Start",
+            `Booking ${trackingId} (${booking.packageType}) starts at ${booking.duration}. No driver has been assigned yet.`,
             booking.id,
             a.email,
-            `⚠️ Ride ${trackingId} Unaccepted - 1hr Remaining`,
+            `Action required: ${trackingId} has no driver (1 hour to start)`,
           ),
         );
       }
@@ -142,8 +142,8 @@ export async function runReminderCheck() {
       ) {
         await markReminder(booking.id, "unaccepted_30");
         await notifyAdmins(
-          "🚨 Ride Still Unaccepted - 30 Mins to Start",
-          `Booking ${trackingId} still has no driver. 30 minutes to slot time ${booking.duration}.`,
+          "Urgent: No Driver Assigned, 30 Minutes to Start",
+          `Booking ${trackingId} still does not have a driver. The trip is scheduled for ${booking.duration} and starts in 30 minutes.`,
           "BOOKING_REMINDER",
           booking.id,
         );
@@ -154,11 +154,11 @@ export async function runReminderCheck() {
         admins.forEach((a) =>
           sendReminderNotification(
             "",
-            `🚨 Unaccepted Ride - 30min to Start`,
-            `Booking ${trackingId} (${booking.packageType}) starts at ${booking.duration}. URGENT: No driver assigned.`,
+            "Urgent: No Driver Assigned, 30 Minutes to Start",
+            `Booking ${trackingId} (${booking.packageType}) starts at ${booking.duration}. No driver has been assigned. Please assign one immediately.`,
             booking.id,
             a.email,
-            `🚨 Ride ${trackingId} Still Unaccepted`,
+            `Urgent: ${trackingId} has no driver (30 minutes to start)`,
           ),
         );
       }
@@ -176,23 +176,23 @@ export async function runReminderCheck() {
         !(await hasReminder(booking.id, "prestart_30"))
       ) {
         await markReminder(booking.id, "prestart_30");
-        const msg = `Your ${booking.packageType} ride starts at ${booking.duration}. 30 minutes remaining.`;
+        const msg = `Your ${booking.packageType} ride is scheduled for ${booking.duration} and starts in 30 minutes.`;
         if (driverId)
           await sendReminderNotification(
             driverId,
-            "⏰ Ride Starts in 30 Minutes",
+            "Ride Starts in 30 Minutes",
             msg,
             booking.id,
             driverEmail,
-            `⏰ Ride ${trackingId} Starts Soon`,
+            `Ride ${trackingId} starts in 30 minutes`,
           );
         await sendReminderNotification(
           customerId,
-          "⏰ Your Ride Starts in 30 Minutes",
+          "Your Ride Starts in 30 Minutes",
           msg,
           booking.id,
           customerEmail,
-          `⏰ Your Ride Starts Soon`,
+          "Your ride starts in 30 minutes",
         );
       }
 
@@ -203,23 +203,23 @@ export async function runReminderCheck() {
         !(await hasReminder(booking.id, "prestart_5"))
       ) {
         await markReminder(booking.id, "prestart_5");
-        const msg = `Your ${booking.packageType} ride starts in 5 minutes at ${booking.duration}. Please be ready.`;
+        const msg = `Your ${booking.packageType} ride, scheduled for ${booking.duration}, starts in 5 minutes. Please be ready.`;
         if (driverId)
           await sendReminderNotification(
             driverId,
-            "🔔 Ride Starts in 5 Minutes",
+            "Ride Starts in 5 Minutes",
             msg,
             booking.id,
             driverEmail,
-            `🔔 Ride ${trackingId} - 5 Min Alert`,
+            `Ride ${trackingId} starts in 5 minutes`,
           );
         await sendReminderNotification(
           customerId,
-          "🔔 Your Ride Starts in 5 Minutes",
+          "Your Ride Starts in 5 Minutes",
           msg,
           booking.id,
           customerEmail,
-          `🔔 Your Ride - 5 Min Alert`,
+          "Your ride starts in 5 minutes",
         );
       }
     }
@@ -235,7 +235,7 @@ export async function runReminderCheck() {
       await markReminder(booking.id, "late_start");
       const driverInfo = `Driver: ${booking.driver?.name ?? "Unknown"} | Customer: ${booking.customer?.name ?? "Unknown"} | Tracking: ${trackingId}`;
       await notifyAdmins(
-        "🚨 Trip Not Started - Past Slot Time",
+        "Trip Not Started on Time",
         `Booking ${trackingId} was scheduled for ${booking.duration} but has not started. ${driverInfo}`,
         "BOOKING_REMINDER",
         booking.id,
@@ -247,11 +247,11 @@ export async function runReminderCheck() {
       admins.forEach((a) =>
         sendReminderNotification(
           "",
-          "🚨 Trip Not Started",
-          `${driverInfo}. The ride slot was ${booking.duration} and the trip has not been started.`,
+          "Trip Not Started on Time",
+          `${driverInfo}. The trip was scheduled for ${booking.duration} and has not been started.`,
           booking.id,
           a.email,
-          `🚨 Booking ${trackingId} Not Started`,
+          `Urgent: booking ${trackingId} has not started`,
         ),
       );
     }
@@ -274,7 +274,7 @@ export async function runReminderCheck() {
       ) {
         await markReminder(booking.id, "started_10");
         const timeLeft = duration;
-        const msg = `Your ${booking.packageType} ride is underway. You have ${timeLeft} minutes total.`;
+        const msg = `Your ${booking.packageType} ride is underway. You have ${timeLeft} minutes in total.`;
         if (driverId)
           await sendReminderNotification(
             driverId,
@@ -302,23 +302,23 @@ export async function runReminderCheck() {
       ) {
         await markReminder(booking.id, "halfway");
         const halfHours = duration / 2 / 60;
-        const msg = `You're halfway through your ${booking.packageType} ride. ${halfHours} hour(s) remaining.`;
+        const msg = `You are halfway through your ${booking.packageType} ride, with ${halfHours} hour${halfHours === 1 ? "" : "s"} remaining.`;
         if (driverId)
           await sendReminderNotification(
             driverId,
-            "⏱️ Halfway Through Ride",
+            "Halfway Through Ride",
             msg,
             booking.id,
             driverEmail,
-            `⏱️ Ride ${trackingId} - Halfway`,
+            `Ride ${trackingId} - Halfway`,
           );
         await sendReminderNotification(
           customerId,
-          "⏱️ Halfway Through Your Ride",
+          "Halfway Through Your Ride",
           msg,
           booking.id,
           customerEmail,
-          `⏱️ Your Ride ${trackingId} - Halfway`,
+          `Your Ride ${trackingId} - Halfway`,
         );
       }
 
@@ -329,23 +329,23 @@ export async function runReminderCheck() {
         !(await hasReminder(booking.id, "end_30"))
       ) {
         await markReminder(booking.id, "end_30");
-        const msg = `30 minutes remaining on your ${booking.packageType} ride. Consider extending if needed.`;
+        const msg = `You have 30 minutes remaining on your ${booking.packageType} ride. It can be extended in the app if more time is needed.`;
         if (driverId)
           await sendReminderNotification(
             driverId,
-            "⏰ 30 Minutes Remaining",
+            "30 Minutes Remaining",
             msg,
             booking.id,
             driverEmail,
-            `⏰ Ride ${trackingId} - 30min Left`,
+            `Ride ${trackingId} - 30 Minutes Left`,
           );
         await sendReminderNotification(
           customerId,
-          "⏰ 30 Minutes Left on Your Ride",
+          "30 Minutes Left on Your Ride",
           msg,
           booking.id,
           customerEmail,
-          `⏰ Your Ride ${trackingId} - 30min Left`,
+          `Your Ride ${trackingId} - 30 Minutes Left`,
         );
       }
 
@@ -356,23 +356,23 @@ export async function runReminderCheck() {
         !(await hasReminder(booking.id, "end_20"))
       ) {
         await markReminder(booking.id, "end_20");
-        const msg = `20 minutes remaining on your ${booking.packageType} ride.`;
+        const msg = `You have 20 minutes remaining on your ${booking.packageType} ride.`;
         if (driverId)
           await sendReminderNotification(
             driverId,
-            "⏰ 20 Minutes Remaining",
+            "20 Minutes Remaining",
             msg,
             booking.id,
             driverEmail,
-            `⏰ Ride ${trackingId} - 20min Left`,
+            `Ride ${trackingId} - 20 Minutes Left`,
           );
         await sendReminderNotification(
           customerId,
-          "⏰ 20 Minutes Left on Your Ride",
+          "20 Minutes Left on Your Ride",
           msg,
           booking.id,
           customerEmail,
-          `⏰ Your Ride ${trackingId} - 20min Left`,
+          `Your Ride ${trackingId} - 20 Minutes Left`,
         );
       }
 
@@ -383,23 +383,23 @@ export async function runReminderCheck() {
         !(await hasReminder(booking.id, "end_10"))
       ) {
         await markReminder(booking.id, "end_10");
-        const msg = `10 minutes remaining on your ${booking.packageType} ride. You can extend from the app.`;
+        const msg = `You have 10 minutes remaining on your ${booking.packageType} ride. It can be extended in the app if more time is needed.`;
         if (driverId)
           await sendReminderNotification(
             driverId,
-            "🔔 10 Minutes Remaining",
+            "10 Minutes Remaining",
             msg,
             booking.id,
             driverEmail,
-            `🔔 Ride ${trackingId} - 10min Left`,
+            `Ride ${trackingId} - 10 Minutes Left`,
           );
         await sendReminderNotification(
           customerId,
-          "🔔 10 Minutes Left - Extend Your Ride?",
+          "10 Minutes Left on Your Ride",
           msg,
           booking.id,
           customerEmail,
-          `🔔 Your Ride ${trackingId} - 10min Left`,
+          `Your Ride ${trackingId} - 10 Minutes Left`,
         );
       }
     }

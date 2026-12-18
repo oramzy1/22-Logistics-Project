@@ -184,7 +184,7 @@ export const verifyExtensionPayment = async (
           await createNotification(
             booking.driverId,
             "Trip Extended",
-            `${booking.customer.name} extended the trip by ${extension.hours} hour(s). ₦${extension.amount.toLocaleString()} received.`,
+            `${booking.customer.name} has extended the trip by ${extension.hours} hour${extension.hours === 1 ? "" : "s"}. Payment of ₦${extension.amount.toLocaleString()} has been received.`,
             "BOOKING_UPDATED",
             booking.id,
           );
@@ -207,7 +207,7 @@ export const verifyExtensionPayment = async (
 
         // Notify admins
         await notifyAdmins(
-          "Trip Extension Payment",
+          "Trip Extension Payment Received",
           `₦${extension.amount.toLocaleString()} · ${extension.hours}h extension by ${booking.customer.name}`,
           "NEW_BOOKING",
           booking.id,

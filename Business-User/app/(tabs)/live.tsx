@@ -251,14 +251,14 @@ useBookingSocket({
       updatedBooking.status === "IN_PROGRESS"
     ) {
       Alert.alert(
-        "Driver Arrived!",
-        "Your driver has arrived at the pickup location and started the trip.",
+        "Trip Started",
+        "Your driver has arrived at the pick-up location and your trip has started.",
         [{ text: "OK" }],
       );
     }
 
     if (updatedBooking.status === "COMPLETED") {
-      Alert.alert("Trip Completed", "Your trip has been completed!", [
+      Alert.alert("Trip Completed", "Your trip has been completed. Thank you for riding with 22 Logistics.", [
         {
           text: "View Receipt",
           onPress: () => router.push("/(tabs)/bookings"),
@@ -271,7 +271,7 @@ useBookingSocket({
     if (data.bookingId !== activeBooking?.id) return;
 
     Alert.alert(
-      "✈️ Airport Upgrade",
+      "Airport Upgrade Available",
       `Your driver suggests upgrading to an Airport ride, starting from ${formatPrice(data.upgradeAmount)}.`,
       [
         { text: "Not now", style: "cancel" },
@@ -331,7 +331,7 @@ useBookingSocket({
 
   //     // Trip completed by driver - clear live tab
   //     if (updatedBooking.status === "COMPLETED") {
-  //       Alert.alert("Trip Completed", "Your trip has been completed!", [
+  //       Alert.alert("Trip Completed", "Your trip has been completed. Thank you for riding with 22 Logistics.", [
   //         {
   //           text: "View Receipt",
   //           onPress: () => router.push("/(tabs)/bookings"),
@@ -726,7 +726,7 @@ useBookingSocket({
                       {bookingStatus === "IN_PROGRESS"
                         ? "Trip In Progress"
                         : bookingStatus === "ARRIVED"
-                          ? "Driver at pickup location"
+                          ? "Driver at pick-up location"
                           : bookingStatus === "ACCEPTED"
                             ? "Driver en route"
                             : "Looking for a driver"}

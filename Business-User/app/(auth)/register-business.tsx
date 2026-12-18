@@ -107,14 +107,14 @@ export default function RegisterBusinessScreen() {
 
     if (currentStep === 0) {
       if (!companyName || !companyEmail || !companyAddress || !companyPhone) {
-        setError("Please fill all company information fields.");
+        setError("Please complete all company information fields.");
         return;
       }
     }
 
     if (currentStep === 1) {
       if (!adminName || !adminEmail || !department || !adminPhone) {
-        setError("Please fill all admin information fields.");
+        setError("Please complete all admin information fields.");
         return;
       }
     }

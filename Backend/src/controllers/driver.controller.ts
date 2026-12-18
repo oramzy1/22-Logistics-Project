@@ -99,8 +99,8 @@ export const uploadLicense = async (
       licenseImageUrl,
     });
     await notifyAdmins(
-      "License Review Needed",
-      "A driver submitted a license for verification",
+      "License Review Required",
+      "A driver has submitted a license for verification.",
       "LICENSE_SUBMITTED",
       req.user!.id,
     );
@@ -176,7 +176,7 @@ export const setOnlineStatus = async (req: AuthRequest, res: Response) => {
     if (profile.isOnline) {
       await notifyAdmins(
         "Driver Online",
-        "A driver is now available for assignments",
+        "A driver is now online and available for assignments.",
         "DRIVER_ONLINE",
         undefined,
       );
@@ -313,7 +313,7 @@ export const respondToRideRequest = async (req: AuthRequest, res: Response) => {
       // If count is 0, another driver beat this one to it
       if (result.count === 0) {
         return res.status(409).json({
-          message: "Sorry! Another driver just accepted this ride.",
+          message: "This ride has already been accepted by another driver.",
         });
       }
 
@@ -372,8 +372,8 @@ export const respondToRideRequest = async (req: AuthRequest, res: Response) => {
 
       await createNotification(
         updated!.customerId,
-        "Driver Assigned!",
-        "A driver has accepted your booking and is on the way.",
+        "Driver Assigned",
+        "A driver has accepted your booking. You can view their details in the app.",
         "DRIVER_ASSIGNED",
         requestId,
       );
@@ -469,8 +469,8 @@ export const arriveAtPickup = async (req: AuthRequest, res: Response) => {
 
     await createNotification(
       booking.customerId,
-      "Driver Arrived!",
-      "Your driver has arrived at the pickup location. Please come out.",
+      "Driver Arrived",
+      "Your driver has arrived at the pick-up location. Please proceed to the vehicle.",
       "DRIVER_ARRIVED",
       bookingId,
     );
@@ -488,8 +488,8 @@ export const arriveAtPickup = async (req: AuthRequest, res: Response) => {
 
     // Notify admins
     await notifyAdmins(
-      "Driver Arrived at Pickup",
-      `Driver arrived for booking ${updated.trackingId ?? bookingId}`,
+      "Driver Arrived at Pick-up",
+      `The driver has arrived for booking ${updated.trackingId ?? bookingId}.`,
       "BOOKING_UPDATED",
       bookingId,
     );
@@ -580,7 +580,7 @@ export const startTrip = async (req: AuthRequest, res: Response) => {
     await createNotification(
       booking.customerId,
       "Trip Started",
-      "Your driver has started the trip. Have a safe journey!",
+      "Your trip has started. We wish you a safe journey.",
       "TRIP_STARTED",
       bookingId,
     );
@@ -614,10 +614,10 @@ export const verifyDriverLicense = async (req: AuthRequest, res: Response) => {
 
     await createNotification(
       profile.user.id,
-      status === "APPROVED" ? "License Approved!" : "License Rejected",
+      status === "APPROVED" ? "License Approved" : "License Rejected",
       status === "APPROVED"
         ? "Your driver's license has been verified. You can now receive ride requests."
-        : `Your license was rejected. ${rejectionReason ?? "Please re-upload a valid license."}`,
+        : `Your driver's license could not be approved. ${rejectionReason ?? "Please re-upload a valid license."}`,
       "LICENSE_STATUS",
       undefined,
     );
@@ -727,8 +727,8 @@ export const assignDriverToBooking = async (
 
     await createNotification(
       booking.customerId,
-      "Driver Assigned!",
-      `A driver has been assigned to your booking by the admin.`,
+      "Driver Assigned",
+      "A driver has been assigned to your booking. You can view their details in the app.",
       "DRIVER_ASSIGNED",
       bookingId,
     );
@@ -737,7 +737,7 @@ export const assignDriverToBooking = async (
     await createNotification(
       driverProfile.userId,
       "New Trip Assigned",
-      `${serviceSummary(updated)} · ${new Date(updated.scheduledAt).toLocaleString("en-NG")} · Pickup: ${updated.pickupAddress}`,
+      `${serviceSummary(updated)} · ${new Date(updated.scheduledAt).toLocaleString("en-NG")} · Pick-up: ${updated.pickupAddress}`,
       "DRIVER_ASSIGNED",
       bookingId,
     );
@@ -840,8 +840,8 @@ export const endTrip = async (req: AuthRequest, res: Response) => {
 
     await createNotification(
       booking.customerId,
-      "Trip completed",
-      "Your driver has completed the trip. Thank you for riding with us!",
+      "Trip Completed",
+      "Your trip has been completed. Thank you for riding with 22 Logistics.",
       "TRIP_COMPLETED",
       bookingId,
     );

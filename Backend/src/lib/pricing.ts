@@ -1,6 +1,6 @@
 import prisma from "./prisma";
 import { airportServiceLabel } from "./tripLabels";
-import { computeLocationFees, OUT_OF_LGA_FEE } from "./locationFees";
+import { computeLocationFees } from "./locationFees";
 import { getAirportPrices, getCustomExtraPrice, getPackagePrices, getUpgradePrice, getAirportFuelPrices, getFuelQuotes } from "./getPrices";
 
 export const AIRPORT_SERVICES = ["AIRPORT_PICKUP", "AIRPORT_DROPOFF", "AIRPORT_ROUND_TRIP"] as const;
@@ -116,10 +116,6 @@ export function combineLocationPricing(
       detail: `₦${location.interstateRatePerDay.toLocaleString("en-NG")}/day × ${days}`,
     });
   }
-  if (location.pickupOutside)
-    items.push({ key: "lga:pickup", label: `Pick-up outside PH (${location.pickupOutside})`, amount: OUT_OF_LGA_FEE });
-  if (location.dropoffOutside)
-    items.push({ key: "lga:dropoff", label: `Drop-off outside PH (${location.dropoffOutside})`, amount: OUT_OF_LGA_FEE });
 
   return { items, total: price.subtotal - (replacesBase ? price.base : 0) + location.total };
 }

@@ -1,5 +1,5 @@
-// Server-authoritative location surcharges (interstate trips, pickups/drop-offs
-// outside the Port Harcourt service LGAs). Interstate rates are per day and
+// Server-authoritative location surcharges (interstate trips). Pick-ups and
+// drop-offs anywhere in Rivers State carry no extra charge. Interstate rates are per day and
 // managed by admins (lib/interstateRates.ts); the LGA table is mirrored in
 // Business-User/src/utils/nigeriaLocations.ts and kept in sync by a unit test.
 // The server never trusts a client-supplied total.
@@ -14,8 +14,6 @@ export const RIVERS_LGAS = [
   "Ogba/Egbema/Ndoni", "Ogu/Bolo", "Okrika", "Omuma",
   "Opobo/Nkoro", "Oyigbo", "Tai",
 ];
-
-export const OUT_OF_LGA_FEE = 3000;
 
 export class LocationFeeError extends Error {}
 
@@ -46,7 +44,7 @@ const clean = (v?: string | null) => (typeof v === "string" && v.trim() ? v.trim
 export function computeLocationFees(input: LocationInput, rates: Record<string, number>, days = 1) {
   const interstateState = clean(input.interstateState);
   const pickupLGA = clean(input.pickupLGA);
-  // With an interstate destination the drop-off is outside Rivers, so no LGA fee applies to it.
+  // With an interstate destination the drop-off is outside Rivers.
   const dropoffLGA = interstateState ? null : clean(input.dropoffLGA);
 
   let interstateRatePerDay = 0;
@@ -63,7 +61,6 @@ export function computeLocationFees(input: LocationInput, rates: Record<string, 
   }
   const pickupOutside = !!pickupLGA && !PH_LGAS.includes(pickupLGA);
   const dropoffOutside = !!dropoffLGA && !PH_LGAS.includes(dropoffLGA);
-  const outOfLGAFee = (pickupOutside ? OUT_OF_LGA_FEE : 0) + (dropoffOutside ? OUT_OF_LGA_FEE : 0);
 
   return {
     interstateState,
@@ -72,10 +69,7 @@ export function computeLocationFees(input: LocationInput, rates: Record<string, 
     interstateRatePerDay,
     interstateDays,
     interstateFee,
-    pickupOutside: pickupOutside ? pickupLGA : null,
-    dropoffOutside: dropoffOutside ? dropoffLGA : null,
-    outOfLGAFee,
-    total: interstateFee + outOfLGAFee,
+    total: interstateFee,
     outsidePH: !!interstateState || pickupOutside || dropoffOutside,
   };
 }

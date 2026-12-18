@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Settings as SettingsIcon, DollarSign, Building2, Bell, Shield, Loader2, Plane, PackagePlus, Trash2, Plus, MapPin, Fuel, Route } from "lucide-react";
+import { Settings as SettingsIcon, createLucideIcon, Building2, Bell, Shield, Loader2, Plane, PackagePlus, Trash2, Plus, MapPin, Fuel, Route } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -7,6 +7,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { toast } from "sonner";
 import type { LucideIcon } from "lucide-react";
 import { useAddOns, useCreateAddOn, useDeleteAddOn, useDeleteInterstateRate, useInterstateRates, useSaveInterstateRate, useServiceAreas, useSetServiceArea, useSettings, useUpdateAddOn, useUpdateSettings } from "@/hooks/useAdminData";
+
+const NairaSign = createLucideIcon("NairaSign", [
+  ["path", { d: "M7 20V4l10 16V4", key: "n" }],
+  ["path", { d: "M4 10h16", key: "bar1" }],
+  ["path", { d: "M4 14h16", key: "bar2" }],
+]);
 
 const Section = ({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: React.ReactNode }) => (
   <div className="bg-surface rounded-xl border border-border p-5">
@@ -425,7 +431,7 @@ const [sessionTimeout, setSessionTimeout] = useState("30");
           </Field>
         </Section>
 
-        <Section icon={DollarSign} title="Trip & Pricing Settings">
+        <Section icon={NairaSign} title="Trip & Pricing Settings">
           {/* {PRICE_FIELDS.map(({ key, label }) => (
             <Field key={key} label={label}>
               <div className="relative">

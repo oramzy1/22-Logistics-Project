@@ -74,7 +74,7 @@ export function tripFooter(b: TripLike): { label: string; value: string; sub: st
     };
   }
   return {
-    label: "ESTIMATED DURATION",
+    label: "SCHEDULED DURATION",
     value: b.packageType ?? "-",
     sub: b.duration ?? "Hourly",
   };

@@ -99,7 +99,7 @@ export default function RegisterDriverScreen() {
 
     if (currentStep === 0) {
       if (!firstName || !lastName || !email || !phone) {
-        setError("Please fill all personal information fields.");
+        setError("Please complete all personal information fields.");
         return;
       }
     }
@@ -107,7 +107,7 @@ export default function RegisterDriverScreen() {
     if (currentStep === 1) {
       if (!licenseUri || !driverLicenseNumber) {
         setError(
-          "Please fill all fields and submit license for full verification",
+          "Please complete all fields and upload your license for verification.",
         );
         return;
       }

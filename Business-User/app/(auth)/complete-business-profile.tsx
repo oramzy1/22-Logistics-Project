@@ -87,13 +87,13 @@ export default function CompleteBusinessProfileScreen() {
     setError("");
     if (currentStep === 0) {
       if (!companyName || !companyEmail || !companyAddress || !companyPhone) {
-        return setError("Please fill all company fields.");
+        return setError("Please complete all company fields.");
       }
       return setCurrentStep(1);
     }
     if (currentStep === 1) {
       if (!department || !adminPhone) {
-        return setError("Please fill all admin fields.");
+        return setError("Please complete all admin fields.");
       }
       return setCurrentStep(2);
     }
@@ -138,7 +138,7 @@ export default function CompleteBusinessProfileScreen() {
       }
 
       await refreshUser();
-      showToast.success(fromAccount ? "Business Mode enabled" : "Business profile complete! Welcome.");
+      showToast.success(fromAccount ? "Business Mode enabled" : "Business profile completed");
       router.replace("/(tabs)");
     } catch (err: any) {
       setError(err?.message || "Failed. Please try again.");

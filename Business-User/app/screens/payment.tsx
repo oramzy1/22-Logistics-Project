@@ -40,7 +40,7 @@ export default function PaymentScreen() {
     pickupTime,
     duration,
     timeSlot,
-    outOfLGAFee,
+    scheduledUnder,
     fuelAmount,
     fuelIncluded,
     airportService,
@@ -64,7 +64,7 @@ export default function PaymentScreen() {
     pickupTime?: string;
     duration?: string;
     timeSlot?: string;
-    outOfLGAFee?: string;
+    scheduledUnder?: string;
     fuelAmount?: string;
     fuelIncluded?: string;
     airportService?: string;
@@ -81,7 +81,7 @@ export default function PaymentScreen() {
     pickupTime,
     duration,
     timeSlot,
-    outOfLGAFee,
+    scheduledUnder,
     fuelAmount,
     fuelIncluded,
     airportService,

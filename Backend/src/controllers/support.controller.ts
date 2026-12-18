@@ -124,7 +124,7 @@ export const createTicket = async (req: AuthRequest, res: Response) => {
     try {
       await notifyAdmins(
         "New Support Ticket",
-        `${user.name} submitted: ${subject}`,
+        `${user.name} submitted a ticket: ${subject}`,
         "SUPPORT_TICKET",
         undefined,
       );
@@ -198,8 +198,8 @@ export const sendMessage = async (req: AuthRequest, res: Response) => {
     if (isAdmin) {
       await createNotification(
         ticket.userId,
-        "Support Reply",
-        `Admin replied to your ticket: ${ticket.subject}`,
+        "New Reply from Support",
+        `Our support team has replied to your ticket: ${ticket.subject}`,
         "SUPPORT_REPLY",
         ticketId,
       );

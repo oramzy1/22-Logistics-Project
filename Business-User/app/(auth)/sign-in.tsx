@@ -65,7 +65,7 @@ export default function SignInScreen() {
   const handleSignIn = async () => {
     setError("");
     if (!email || !password) {
-      return setError("Please fill all fields");
+      return setError("Please complete all fields.");
     }
     try {
       setLoading(true);
@@ -76,7 +76,7 @@ export default function SignInScreen() {
       });
       await setAuthData(data.token, data.user);
       await refreshUser();
-      showToast.success("Login Successful", "Welcome back!");
+      showToast.success("Login successful", "Welcome back.");
       setTimeout(() => {
         router.replace("/(tabs)");
       }, 1000);

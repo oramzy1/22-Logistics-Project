@@ -38,6 +38,8 @@ export type Booking = {
   scheduledAt: string;
   packageType: string;
   rideType?: string;
+  /** Set on company trips. */
+  business?: { companyName: string } | null;
   duration?: string | null;
   airportService?: string | null;
   multiDayTripType?: string | null;
@@ -100,7 +102,6 @@ type BookingContextType = {
       /** Sum of all items, before promo. */
       subtotal: number;
       interstateFee: number;
-      outOfLGAFee: number;
       discountAmount: number;
       totalAmount: number;
     };

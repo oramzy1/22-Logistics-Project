@@ -37,8 +37,8 @@ export async function checkTripDelays() {
 
     try {
       await notifyAdmins(
-        "⚠️ Trip Delay Alert",
-        `Driver ${booking.driver?.name ?? "Unknown"} has not started booking ${booking.trackingId} - ${delayMinutes} min late. Customer: ${booking.customer?.name}. Driver phone: ${booking.driver?.phone ?? "N/A"}`,
+        "Trip Delay Alert",
+        `Driver ${booking.driver?.name ?? "Unknown"} has not started booking ${booking.trackingId}, which is ${delayMinutes} minutes late. Customer: ${booking.customer?.name}. Driver phone: ${booking.driver?.phone ?? "N/A"}`,
         "TRIP_DELAY",
         booking.id,
       );

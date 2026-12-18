@@ -7,7 +7,6 @@ export const RIVERS_LGAS = [
   'Opobo/Nkoro', 'Oyigbo', 'Tai',
 ];
 export const PH_LGAS = ['Port Harcourt', 'Obio/Akpor'];
-export const OUT_OF_LGA_FEE = 3000;
 
 export const STANDARD_SERVICE_LGAS = PH_LGAS;
 

@@ -251,7 +251,7 @@ const OAuthActionModal = ({
       setStep("verifyNewEmail");
       showToast.success("Verification code sent to your new email");
     } catch (err: any) {
-      showToast.error(err?.response?.data?.message || "Failed");
+      showToast.error(err?.response?.data?.message || "Something went wrong. Please try again.");
     } finally {
       hideLoading();
     }
@@ -263,11 +263,11 @@ const OAuthActionModal = ({
       await UserService.confirmEmailChange(newEmailOtp);
       await signOut();
       showToast.success(
-        "Email changed! Please sign in with your new credentials.",
+        "Email changed. Please sign in with your new credentials.",
       );
       onEmailChangeComplete(); // triggers clearAuthData + redirect
     } catch (err: any) {
-      showToast.error(err?.response?.data?.message || "Failed");
+      showToast.error(err?.response?.data?.message || "Something went wrong. Please try again.");
     } finally {
       hideLoading();
     }
@@ -559,7 +559,7 @@ export default function AccountTabScreen() {
                     setTimeout(() => router.replace("/(auth)/sign-in"), 0);
                     showToast.success("Account deactivated");
                   } catch (err: any) {
-                    showToast.error(err?.response?.data?.message || "Failed");
+                    showToast.error(err?.response?.data?.message || "Something went wrong. Please try again.");
                   } finally {
                     hideLoading();
                   }
@@ -621,9 +621,9 @@ export default function AccountTabScreen() {
           try {
             await signOut();
             setTimeout(() => router.replace("/(auth)/sign-in"), 0);
-            showToast.success("Signed out successfully", "See you Soon!");
+            showToast.success("Signed out successfully", "See you soon.");
           } catch (err) {
-            showToast.error("Failed to Sign out");
+            showToast.error("Failed to sign out");
           } finally {
             hideLoading();
           }
@@ -1328,7 +1328,7 @@ export default function AccountTabScreen() {
                           );
                         } catch (err: any) {
                           showToast.error(
-                            err?.response?.data?.message || "Failed",
+                            err?.response?.data?.message || "Something went wrong. Please try again.",
                           );
                         } finally {
                           hideLoading();

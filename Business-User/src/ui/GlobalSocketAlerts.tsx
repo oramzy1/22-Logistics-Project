@@ -39,7 +39,7 @@ async function loadPendingRating(): Promise<PendingRating | null> {
 
 function showRatingPrompt(data: PendingRating) {
   Alert.alert(
-    "Trip Completed!",
+    "Trip Completed",
     "Your trip has ended. Would you like to rate your driver?",
     [
       {
@@ -48,7 +48,7 @@ function showRatingPrompt(data: PendingRating) {
         onPress: clearPendingRating,
       },
       {
-        text: "Rate Driver ⭐",
+        text: "Rate Driver",
         onPress: () => {
           clearPendingRating();
           router.push({
@@ -119,7 +119,7 @@ export function GlobalSocketAlerts() {
       switch (updatedBooking.status) {
         case "ACCEPTED":
           Alert.alert(
-            "Driver On The Way!",
+            "Driver Assigned",
             `${updatedBooking.driver?.name ?? "Your driver"} has accepted your booking and is heading to you.`,
             [
               { text: "View Live", onPress: () => router.push("/(tabs)/live") },
@@ -130,8 +130,8 @@ export function GlobalSocketAlerts() {
 
         case "ARRIVED":
           Alert.alert(
-            "Driver Arrived!",
-            `${updatedBooking.driver?.name ?? "Your driver"} has arrived at the pickup location.`,
+            "Driver Arrived",
+            `${updatedBooking.driver?.name ?? "Your driver"} has arrived at the pick-up location.`,
             [
               { text: "View Live", onPress: () => router.push("/(tabs)/live") },
               { text: "OK" },
@@ -141,8 +141,8 @@ export function GlobalSocketAlerts() {
 
         case "IN_PROGRESS":
           Alert.alert(
-            "Trip Started!",
-            "Your trip has started. Enjoy your ride!",
+            "Trip Started",
+            "Your trip has started. We wish you a safe journey.",
             [
               { text: "View Live", onPress: () => router.push("/(tabs)/live") },
               { text: "OK" },

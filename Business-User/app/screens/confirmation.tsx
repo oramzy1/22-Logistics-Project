@@ -72,7 +72,7 @@ export default function ConfirmationScreen() {
     pickupDate,
     pickupTime,
     duration,
-    outOfLGAFee,
+    scheduledUnder,
     fuelAmount,
     airportService,
     multiDayTripType,
@@ -97,7 +97,7 @@ export default function ConfirmationScreen() {
     pickupDate?: string;
     pickupTime?: string;
     duration?: string;
-    outOfLGAFee?: string;
+    scheduledUnder?: string;
     fuelAmount?: string;
     airportService?: string;
     multiDayTripType?: string;
@@ -140,10 +140,11 @@ export default function ConfirmationScreen() {
       <AppHeader title="Confirmation" showBack />
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>
-          Your ride is reserved. Complete payment to lock in your booking.
+          Your ride is reserved. Complete your payment to confirm the booking.
         </Text>
 
         <View style={styles.card}>
+          {scheduledUnder ? <Row label="Scheduled under" value={scheduledUnder} /> : null}
           <Row label="Ride type" value={packageType ?? "--"} />
           {airportServiceText ? (
             <Row label="Airport Service" value={airportServiceText} />
@@ -159,10 +160,10 @@ export default function ConfirmationScreen() {
             />
           ) : null}
           <Row label="Schedule date" value={pickupDate ?? "--"} />
-          <Row label="Pick-Up time" value={pickupTime ?? "--"} />
+          <Row label="Pick-up time" value={pickupTime ?? "--"} />
           <Row label="Time Slot" value={timeSlot ?? duration ?? "--"} />
-          <Row label="Pick up location" value={pickupAddress ?? "--"} />
-          <Row label="Drop off location" value={dropoffAddress ?? "--"} />
+          <Row label="Pick-up location" value={pickupAddress ?? "--"} />
+          <Row label="Drop-off location" value={dropoffAddress ?? "--"} />
           {addOnsText ? (
             <Row label="Add-ons selected" value={addOnsText} />
           ) : null}
@@ -191,9 +192,6 @@ export default function ConfirmationScreen() {
           ) : (
             <>
               {/* Older server: only the fee fields are known */}
-              {outOfLGAFee ? (
-                <Row label="Out of LGA Fee" value={naira(Number(outOfLGAFee))} />
-              ) : null}
               {fuelAmount ? (
                 <Row
                   label={fuelIncluded === "true" ? "Fueling (Included)" : "Fueling Add-on"}
@@ -219,7 +217,7 @@ export default function ConfirmationScreen() {
 
         <View style={styles.driverPending}>
           <Text style={{ fontWeight: "800", color: "#1D4ED8" }}>
-            Driver will be assigned soon...
+            A driver will be assigned shortly.
           </Text>
           <Image
             source={require("../../assets/images/car.png")}
@@ -230,14 +228,7 @@ export default function ConfirmationScreen() {
         {!fuelAmount && (
           <InfoBanner
             variant="info"
-            text="Reminder: Please fuel the car as needed during your trip."
-          />
-        )}
-
-        {outOfLGAFee && (
-          <InfoBanner
-            variant="basic"
-            text="Trips outside Port harcourt and Obio Akpo LGAs attract additional charges."
+            text="Please note that customers are responsible for fueling the vehicle throughout the scheduled trip."
           />
         )}
 
@@ -273,7 +264,7 @@ export default function ConfirmationScreen() {
                     pickupTime,
                     duration,
                     timeSlot,
-                    outOfLGAFee,
+                    scheduledUnder,
                     fuelAmount,
                     fuelIncluded,
                     airportService,

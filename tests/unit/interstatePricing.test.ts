@@ -39,7 +39,7 @@ import {
   upsertInterstateRate,
 } from '../../Backend/src/lib/interstateRates';
 import { combineLocationPricing, computeBookingPrice } from '../../Backend/src/lib/pricing';
-import { computeLocationFees, OUT_OF_LGA_FEE } from '../../Backend/src/lib/locationFees';
+import { computeLocationFees } from '../../Backend/src/lib/locationFees';
 import { describeMultiDayFuel, FUEL_TRIP_SLUGS, resolveFuelQuote, resolveMultiDayFuel } from '../../Backend/src/lib/getPrices';
 import {
   describeMultiDayFuel as appDescribeMultiDayFuel,
@@ -141,11 +141,10 @@ describe('multi-day intra-state vs inter-state', () => {
     const price = await computeBookingPrice({ packageType: 'Multi-day', multiDayCount: 3, addOnKeys: ['wifi'] });
     const loc = computeLocationFees({ pickupLGA: 'Eleme', interstateState: 'Lagos' }, rates, 3);
     const r = combineLocationPricing(price, loc, 'Multi-day');
-    expect(r.total).toBe(85000 * 3 + 1500 + OUT_OF_LGA_FEE);
+    expect(r.total).toBe(85000 * 3 + 1500);
     expect(r.items.map((i) => [i.label, i.amount])).toEqual([
       ['Multi-day rate: Lagos', 255000],
       ['Wi-Fi', 1500],
-      ['Pick-up outside PH (Eleme)', OUT_OF_LGA_FEE],
     ]);
     expect(r.items.reduce((s, i) => s + i.amount, 0)).toBe(r.total);
   });
