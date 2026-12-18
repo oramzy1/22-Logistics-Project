@@ -10,12 +10,13 @@ import { Switch } from "@/components/ui/switch";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import type { AdminUser } from "@/types/api";
+import type { AdminUser, Promo } from "@/types/api";
 import {
   usePromos,
   useTogglePromo,
   useDeletePromo,
   useCreatePromo,
+  useUpdatePromo,
   useAssignPromo,
   useSettings,
   useUpdateSettings,
@@ -120,6 +121,7 @@ function PromoCodesTab() {
   const deletePromo = useDeletePromo();
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
+  const [editing, setEditing] = useState<Promo | null>(null);
 
   const filtered = promos.filter((p) => {
     const matchSearch = !search ||
@@ -224,6 +226,14 @@ function PromoCodesTab() {
                     <div className="flex gap-1.5">
                       <button
                         className="h-7 w-7 rounded border border-border flex items-center justify-center text-muted-foreground hover:bg-muted"
+                        title="Edit"
+                        aria-label={`Edit ${p.code}`}
+                        onClick={() => setEditing(p)}
+                      >
+                        <Edit2 className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        className="h-7 w-7 rounded border border-border flex items-center justify-center text-muted-foreground hover:bg-muted"
                         title="Delete"
                         onClick={() => deletePromo.mutate(p.id, { onSuccess: () => toast.success("Promo deleted") })}
                       >
@@ -237,6 +247,8 @@ function PromoCodesTab() {
           </table>
         </div>
       </div>
+
+      {editing && <PromoModal key={editing.id} promo={editing} onClose={() => setEditing(null)} />}
     </div>
   );
 }
@@ -592,7 +604,7 @@ function UserTrackerTab() {
 }
 
 // ══════════════════════════════════════════════════════════════
-// MODAL: CREATE PROMO
+// MODAL: CREATE / EDIT PROMO
 // ══════════════════════════════════════════════════════════════
 function CreatePromoButton() {
   const [open, setOpen] = useState(false);
@@ -601,22 +613,36 @@ function CreatePromoButton() {
       <Button size="sm" onClick={() => setOpen(true)} className="gap-1.5">
         <Plus className="h-4 w-4" /> New promo
       </Button>
-      {open && <CreatePromoModal open={open} onClose={() => setOpen(false)} />}
+      {open && <PromoModal onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function CreatePromoModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+// Expiry days are Nigerian time, matching the server.
+const expiryDay = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" }) : "";
+
+/** Pass `promo` to edit it; without one, a new promo is created. */
+function PromoModal({ promo, onClose }: { promo?: Promo; onClose: () => void }) {
   const createPromo = useCreatePromo();
+  const updatePromo = useUpdatePromo();
+  const saving = createPromo.isPending || updatePromo.isPending;
   const { data: allUsers } = useUsers({ limit: "100", role: "INDIVIDUAL,BUSINESS" });
   const users = allUsers?.users ?? [];
 
   const [form, setForm] = useState({
-    code: "", description: "", discountType: "PERCENTAGE" as DiscountType,
-    discountValue: "", minBookingAmount: "", maxDiscount: "",
-    usageLimit: "", expiresAt: "", targetType: "ALL" as TargetType,
+    code: promo?.code ?? "",
+    description: promo?.description ?? "",
+    discountType: (promo?.discountType ?? "PERCENTAGE") as DiscountType,
+    discountValue: promo ? String(promo.discountValue) : "",
+    minBookingAmount: promo?.minBookingAmount ? String(promo.minBookingAmount) : "",
+    maxDiscount: promo?.maxDiscount ? String(promo.maxDiscount) : "",
+    usageLimit: promo?.usageLimit ? String(promo.usageLimit) : "",
+    expiresAt: expiryDay(promo?.expiresAt),
+    targetType: (promo?.targetType ?? "ALL") as TargetType,
   });
-  const [selectedUsers, setSelectedUsers] = useState<Set<string>>(new Set());
+  const [selectedUsers, setSelectedUsers] = useState<Set<string>>(new Set(promo?.targetUserIds));
+  const [usersChanged, setUsersChanged] = useState(false);
   const [userSearch, setUserSearch] = useState("");
 
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
@@ -628,6 +654,7 @@ function CreatePromoModal({ open, onClose }: { open: boolean; onClose: () => voi
   );
 
   const toggleUser = (id: string) => {
+    setUsersChanged(true);
     setSelectedUsers((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
@@ -639,6 +666,27 @@ function CreatePromoModal({ open, onClose }: { open: boolean; onClose: () => voi
   const handleSubmit = () => {
     if (!form.code || !form.discountValue)
       return toast.error("Code and discount value are required");
+
+    if (promo) {
+      const num = (v: string) => (v ? parseFloat(v) : null);
+      updatePromo.mutate({
+        id: promo.id,
+        description: form.description || null,
+        discountType: form.discountType,
+        discountValue: parseFloat(form.discountValue),
+        minBookingAmount: num(form.minBookingAmount),
+        maxDiscount: num(form.maxDiscount),
+        usageLimit: num(form.usageLimit),
+        // Sent only when changed, so saving other fields never moves the expiry.
+        expiresAt: form.expiresAt === expiryDay(promo.expiresAt) ? undefined : form.expiresAt || null,
+        targetType: form.targetType,
+        targetUserIds: usersChanged ? Array.from(selectedUsers) : undefined,
+      }, {
+        onSuccess: () => { toast.success(`Promo ${promo.code} updated`); onClose(); },
+        onError: (e: Error) => toast.error(e.message ?? "Failed to update promo"),
+      });
+      return;
+    }
 
     createPromo.mutate({
       code: form.code.toUpperCase(),
@@ -657,15 +705,17 @@ function CreatePromoModal({ open, onClose }: { open: boolean; onClose: () => voi
     });
   };
 
-  if (!open) return null;
-
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
       <div className="bg-background rounded-xl border border-border w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-xl">
         <div className="p-5 border-b border-border flex items-center justify-between">
           <div>
-            <h2 className="font-medium">Create promo code</h2>
-            <p className="text-xs text-muted-foreground mt-0.5">Manually create a promo for any target group</p>
+            <h2 className="font-medium">{promo ? `Edit ${promo.code}` : "Create promo code"}</h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              {promo
+                ? `Used ${promo.usedCount} time${promo.usedCount === 1 ? "" : "s"}. Changes apply to new bookings only.`
+                : "Manually create a promo for any target group"}
+            </p>
           </div>
           <button onClick={onClose} className="h-7 w-7 rounded flex items-center justify-center hover:bg-muted">
             <X className="h-4 w-4" />
@@ -681,6 +731,8 @@ function CreatePromoModal({ open, onClose }: { open: boolean; onClose: () => voi
                 className="modal-input" placeholder="e.g. SUMMER20"
                 style={{ textTransform: "uppercase" }}
                 value={form.code}
+                disabled={!!promo}
+                title={promo ? "The code cannot be changed. Create a new promo to use a different code." : undefined}
                 onChange={(e) => set("code", e.target.value.toUpperCase())}
               />
             </ModalField>
@@ -781,9 +833,9 @@ function CreatePromoModal({ open, onClose }: { open: boolean; onClose: () => voi
 
         <div className="p-5 border-t border-border flex justify-end gap-2">
           <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
-          <Button size="sm" onClick={handleSubmit} disabled={createPromo.isPending}>
-            {createPromo.isPending && <Loader2 className="mr-1.5 h-3 w-3 animate-spin" />}
-            <Check className="h-3.5 w-3.5 mr-1.5" /> Create promo
+          <Button size="sm" onClick={handleSubmit} disabled={saving}>
+            {saving && <Loader2 className="mr-1.5 h-3 w-3 animate-spin" />}
+            <Check className="h-3.5 w-3.5 mr-1.5" /> {promo ? "Save changes" : "Create promo"}
           </Button>
         </div>
       </div>

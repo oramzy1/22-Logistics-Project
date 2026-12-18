@@ -273,6 +273,26 @@ export function useCreatePromo() {
   });
 }
 
+/** Fields left out keep their saved value; null clears an optional one. */
+export function useUpdatePromo() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: {
+      id: string;
+      description: string | null;
+      discountType: "PERCENTAGE" | "FIXED";
+      discountValue: number;
+      minBookingAmount: number | null;
+      maxDiscount: number | null;
+      usageLimit: number | null;
+      expiresAt?: string | null;
+      targetType: "ALL" | "INDIVIDUAL" | "BUSINESS" | "USER_SPECIFIC";
+      targetUserIds?: string[];
+    }) => api.patch(`/admin/promos/${id}`, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["promos"] }),
+  });
+}
+
 export const useDeletePromo = () => {
   const qc = useQueryClient();
   return useMutation({

@@ -147,14 +147,10 @@ export const register = async (
     }
     try {
       await sendWelcomeEmail(emailNormalized, name, "INDIVIDUAL");
-      try {
-        await grantNewUserPromo(createdUser.id, emailNormalized, name);
-      } catch (e) {
-        console.error("New user promo failed:", e);
-      }
     } catch (e) {
       console.error("Welcome email failed:", e);
     }
+    await grantNewUserPromo(createdUser);
     return res.status(201).json({
       message:
         "Registration successful. Check your email for the verification code.",
@@ -463,6 +459,7 @@ export const googleAuth = async (req: Request, res: Response) => {
       try {
         await sendWelcomeEmail(email, user.name, role);
       } catch {}
+      await grantNewUserPromo(user);
     }
 
     const token = signAuthToken({ id: user.id, role: user.role }, "1d");
@@ -592,6 +589,7 @@ export const appleAuth = async (req: Request, res: Response) => {
       try {
         await sendWelcomeEmail(email, resolvedName, role);
       } catch {}
+      await grantNewUserPromo(user);
     }
 
     const token = signAuthToken({ id: user.id, role: user.role }, "1d");

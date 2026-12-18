@@ -2,37 +2,21 @@ import prisma from "./prisma";
 import { sendPromoEmail } from "./email.service";
 import { createNotification } from "./notifications";
 
-// Define milestone rules
-const MILESTONE_RULES = [
-  {
-    bookingCount: 1,
-    code: "WELCOME10",
-    discountType: "PERCENTAGE",
-    discountValue: 10,
-    description: "10% off your second ride",
-  },
-  {
-    bookingCount: 5,
-    code: "LOYAL15",
-    discountType: "PERCENTAGE",
-    discountValue: 15,
-    description: "15% off in appreciation of your 5 completed trips",
-  },
-  {
-    bookingCount: 10,
-    code: "VIP20",
-    discountType: "PERCENTAGE",
-    discountValue: 20,
-    description: "20% off as a VIP customer",
-  },
-  {
-    bookingCount: 20,
-    code: "ELITE25",
-    discountType: "PERCENTAGE",
-    discountValue: 25,
-    description: "25% off as an Elite member",
-  },
-];
+// Used until an admin saves a policy. Keep in step with the defaults shown on
+// the admin page (MILESTONE_KEYS in ADMIN/src/pages/Promotions.tsx).
+const WELCOME_DEFAULT = { discount: 10, days: 14 };
+const MILESTONE_DEFAULTS: Record<number, { prefix: string; discount: number; days: number }> = {
+  1: { prefix: "WELCOME10", discount: 10, days: 14 },
+  5: { prefix: "LOYAL15", discount: 15, days: 30 },
+  10: { prefix: "VIP20", discount: 20, days: 30 },
+  20: { prefix: "ELITE25", discount: 25, days: 30 },
+};
+
+/** A saved policy number, or the default when it is missing or out of range. */
+const policyNumber = (saved: string | undefined, fallback: number, max: number) => {
+  const n = Number(saved);
+  return n > 0 && n <= max ? n : fallback;
+};
 
 const MILESTONE_COUNTS = [1, 5, 10, 20] as const;
 
@@ -70,18 +54,10 @@ export async function checkAndGrantMilestonePromo(userId: string) {
   const enabledKey = `milestone_${completedCount}_enabled`;
   if (settings[enabledKey] === "false") return; // admin disabled this milestone
 
-  const discount = parseFloat(
-    settings[`milestone_${completedCount}_discount`] ?? "10",
-  );
-  const days = parseInt(settings[`milestone_${completedCount}_days`] ?? "30");
-
-  const prefixMap: Record<number, string> = {
-    1: "WELCOME10",
-    5: "LOYAL15",
-    10: "VIP20",
-    20: "ELITE25",
-  };
-  const prefix = prefixMap[completedCount] ?? `MILE${completedCount}`;
+  const defaults = MILESTONE_DEFAULTS[completedCount];
+  const discount = policyNumber(settings[`milestone_${completedCount}_discount`], defaults.discount, 100);
+  const days = policyNumber(settings[`milestone_${completedCount}_days`], defaults.days, 365);
+  const prefix = defaults.prefix;
   const suffix = userId.slice(0, 6).toUpperCase();
   const code = `${prefix}-${suffix}`;
   const description = `${discount}% off as a reward for completing ${completedCount} trip${completedCount > 1 ? "s" : ""}.`;
@@ -132,48 +108,48 @@ export async function checkAndGrantMilestonePromo(userId: string) {
   );
 }
 
-export async function grantNewUserPromo(
-  userId: string,
-  email: string,
-  name: string,
-) {
-  const code = `NEW10-${userId.slice(0, 6).toUpperCase()}`;
+/** Welcome promo for a new customer, however they signed up. Never blocks the sign-up. */
+export async function grantNewUserPromo(user: { id: string; email: string; name: string; role: string }) {
+  if (user.role !== "INDIVIDUAL") return;
+  try {
+    const settings = await getMilestoneSettings();
+    if (settings["policy_welcome_enabled"] === "false") return;
 
-  const existing = await prisma.promoCode.findUnique({ where: { code } });
-  if (existing) return;
+    const discount = policyNumber(settings["policy_welcome_discount"], WELCOME_DEFAULT.discount, 100);
+    const days = policyNumber(settings["policy_welcome_days"], WELCOME_DEFAULT.days, 365);
+    const code = `NEW${Math.round(discount)}-${user.id.slice(0, 6).toUpperCase()}`;
+    const description = `${discount}% off your first ride`;
 
-  const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000); // 14 days
+    const existing = await prisma.promoCode.findUnique({ where: { code } });
+    if (existing) return;
 
-  await prisma.promoCode.create({
-    data: {
-      code,
-      description: "10% off your first ride",
-      discountType: "PERCENTAGE",
-      discountValue: 10,
-      usageLimit: 1,
-      expiresAt,
-      targetType: "USER_SPECIFIC",
-      targetUserIds: [userId],
-      isActive: true,
-      createdBy: "system",
-    },
-  });
+    const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
 
-  await createNotification(
-    userId,
-    "Welcome Offer Available",
-    `Use code ${code} to enjoy 10% off your first ride. Valid for 14 days.`,
-    "PROMO_GRANTED",
-    undefined,
-  );
+    await prisma.promoCode.create({
+      data: {
+        code,
+        description,
+        discountType: "PERCENTAGE",
+        discountValue: discount,
+        usageLimit: 1,
+        expiresAt,
+        targetType: "USER_SPECIFIC",
+        targetUserIds: [user.id],
+        isActive: true,
+        createdBy: "system",
+      },
+    });
 
-  await sendPromoEmail(
-    email,
-    name,
-    code,
-    "10% off your first ride",
-    10,
-    "PERCENTAGE",
-    expiresAt,
-  );
+    await createNotification(
+      user.id,
+      "Welcome Offer Available",
+      `Use code ${code} to enjoy ${description}. Valid for ${days} days.`,
+      "PROMO_GRANTED",
+      undefined,
+    );
+
+    await sendPromoEmail(user.email, user.name, code, description, discount, "PERCENTAGE", expiresAt);
+  } catch (e) {
+    console.error("New user promo failed:", e);
+  }
 }

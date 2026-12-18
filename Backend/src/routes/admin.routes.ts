@@ -21,6 +21,7 @@ import {
   createPromo,
   getAllPromos,
   togglePromo,
+  updatePromo,
   deletePromo,
   validatePromoCode,
   getAuditLog,
@@ -88,6 +89,7 @@ router.post("/promos", createPromo);
 router.get("/promos", getAllPromos);
 router.post("/promos/assign", assignPromoToUsers);
 router.patch("/promos/:id/toggle", togglePromo);
+router.patch("/promos/:id", updatePromo);
 router.delete("/promos/:id", deletePromo);
 
 // Add Ons

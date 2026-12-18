@@ -9,7 +9,7 @@ import { AuthRequest } from "../middlewares/auth.middleware";
 import { createNotification } from "../lib/notifications";
 import { sendPromoEmail } from "../lib/email.service";
 import { cacheDel, cacheGet, cacheSet } from "../lib/redis";
-import { calculatePromoDiscount, PromoError } from "../lib/promo";
+import { calculatePromoDiscount, parsePromoInput, PromoError } from "../lib/promo";
 import {
   clearServiceAreaCache,
   getServiceAreas,
@@ -726,11 +726,16 @@ export const getAllDrivers = async (req: AuthRequest, res: Response) => {
 // (it's already admin-only in the driver router)
 
 // ── SETTINGS (PRICING) ─────────────────────────────────────────
+// "Reminder sent" markers share this table (lib/reminderSchedule.ts) and contain
+// booking ids, so they stay out of the settings and public price lists.
+const NOT_REMINDER_MARKERS = { NOT: { key: { startsWith: "reminder:" } } };
+
 export const getSettings = async (req: AuthRequest, res: Response) => {
   try {
     const cached = await cacheGet("admin:settings");
     if (cached) return res.json(cached);
     const settings = (await prisma.appSettings.findMany({
+      where: NOT_REMINDER_MARKERS,
       orderBy: { key: "asc" },
     })).filter((s) => !isInterstateSettingKey(s.key) && !isServiceAreaSettingKey(s.key)); // managed via their own endpoints
     await cacheSet("admin:settings", settings, 60);
@@ -783,6 +788,7 @@ export const getPublicPrices = async (req: Request, res: Response) => {
     if (cached) return res.json(cached);
 
     const settings = await prisma.appSettings.findMany({
+      where: NOT_REMINDER_MARKERS,
       select: { key: true, value: true },
     });
     const prices: Record<string, number> = {};
@@ -867,39 +873,19 @@ export const deleteInterstateRateHandler = async (req: AuthRequest, res: Respons
 // ── PROMO CODES ────────────────────────────────────────────────
 export const createPromo = async (req: AuthRequest, res: Response) => {
   try {
-    const {
-      code,
-      description,
-      discountType,
-      discountValue,
-      minBookingAmount,
-      maxDiscount,
-      usageLimit,
-      expiresAt,
-      targetType,
-      targetUserIds,
-      targetRole,
-    } = req.body;
+    const code = String(req.body.code ?? "").trim().toUpperCase();
+    if (!code) return res.status(400).json({ message: "Promo code is required" });
+    const data = parsePromoInput(req.body);
 
-    const existing = await prisma.promoCode.findUnique({
-      where: { code: code.toUpperCase() },
-    });
+    const existing = await prisma.promoCode.findUnique({ where: { code } });
     if (existing)
       return res.status(400).json({ message: "Promo code already exists" });
 
     const promo = await prisma.promoCode.create({
       data: {
-        code: code.toUpperCase(),
-        description,
-        discountType,
-        discountValue,
-        minBookingAmount: minBookingAmount ?? null,
-        maxDiscount: maxDiscount ?? null,
-        usageLimit: usageLimit ?? null,
-        expiresAt: expiresAt ? new Date(expiresAt) : null,
-        targetType: targetType ?? "ALL",
-        targetUserIds: targetUserIds ?? [],
-        targetRole: targetRole ?? null,
+        ...data,
+        code,
+        targetRole: req.body.targetRole ?? null,
         createdBy: req.user!.id,
       },
     });
@@ -909,6 +895,26 @@ export const createPromo = async (req: AuthRequest, res: Response) => {
     });
     res.status(201).json({ message: "Promo created", promo });
   } catch (error) {
+    if (error instanceof PromoError) return res.status(error.status).json({ message: error.message });
+    res.status(500).json({ message: "Server error", error });
+  }
+};
+
+// Everything except the code itself, which bookings refer to by name.
+export const updatePromo = async (req: AuthRequest, res: Response) => {
+  try {
+    const current = await prisma.promoCode.findUnique({ where: { id: req.params.id } });
+    if (!current) return res.status(404).json({ message: "Promo not found" });
+
+    const data = parsePromoInput(req.body, current);
+    const promo = await prisma.promoCode.update({ where: { id: current.id }, data });
+    await audit(req.user!.id, "UPDATE_PROMO", "SETTINGS", promo.id, {
+      code: promo.code,
+      fields: Object.keys(req.body ?? {}),
+    });
+    res.json({ message: "Promo updated", promo });
+  } catch (error) {
+    if (error instanceof PromoError) return res.status(error.status).json({ message: error.message });
     res.status(500).json({ message: "Server error", error });
   }
 };
