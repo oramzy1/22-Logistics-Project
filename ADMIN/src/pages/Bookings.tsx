@@ -195,9 +195,12 @@ const Bookings = () => {
             </select>
             <select
               className="h-9 px-3 rounded-md border border-border bg-background text-sm"
-              onChange={(e) =>
-                setParams((p) => ({ ...p, status: e.target.value, page: "1" }))
-              }
+              onChange={(e) => {
+                const v = e.target.value;
+                // "Refund requested" / "Refunded" filter on payment, not trip status.
+                const refund = v === "REFUND_PENDING" ? "pending" : v === "REFUNDED" ? "refunded" : "";
+                setParams((p) => ({ ...p, status: refund ? "" : v, refund, page: "1" }));
+              }}
             >
               <option value="">All Status</option>
               <option value="PENDING">Pending</option>
@@ -206,6 +209,8 @@ const Bookings = () => {
               <option value="IN_PROGRESS">In Progress</option>
               <option value="COMPLETED">Completed</option>
               <option value="CANCELLED">Cancelled</option>
+              <option value="REFUND_PENDING">Refund requested</option>
+              <option value="REFUNDED">Refunded</option>
             </select>
           </div>
         </div>
@@ -264,6 +269,11 @@ const Bookings = () => {
                     </td>
                     <td className="py-3">
                       <StatusBadge status={b.status} />
+                      {b.paymentStatus === "REFUNDED" ? (
+                        <span className="ml-1 inline-flex px-2 py-1 rounded-md text-xs font-medium bg-muted text-muted-foreground">Refunded</span>
+                      ) : b.refundRequested && b.paymentStatus === "PAID" ? (
+                        <span className="ml-1 inline-flex px-2 py-1 rounded-md text-xs font-medium bg-warning/15 text-warning" title="Resolve it on the Payment page">Refund requested</span>
+                      ) : null}
                     </td>
                     <td className="py-3">
                       <DropdownMenu>

@@ -549,13 +549,17 @@ function DownloadCTA() {
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <a
-              href="#"
+              href="https://apps.apple.com/app/22logistics/id6849325346"
+              target="_blank"
+              rel="noopener noreferrer"
               className="inline-flex items-center gap-2 rounded-md bg-black px-4 py-3 text-sm font-semibold"
             >
               <Apple size={18} /> App Store
             </a>
             <a
-              href="#"
+              href="https://play.google.com/store/apps/details?id=com.vendoramarketplace.logistics"
+              target="_blank"
+              rel="noopener noreferrer"
               className="inline-flex items-center gap-2 rounded-md bg-black px-4 py-3 text-sm font-semibold"
             >
               <Play size={18} /> Google Play

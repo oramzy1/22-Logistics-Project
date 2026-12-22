@@ -1,31 +1,8 @@
 import { NavLink } from "react-router-dom";
-import {
-  LayoutDashboard,
-  CalendarCheck,
-  Truck,
-  MapPin,
-  Users,
-  CreditCard,
-  LifeBuoy,
-  Settings,
-  X,
-  Gem,
-  ChartBar,
-} from "lucide-react";
+import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
-
-const items = [
-  { label: "Dashboard", to: "/", icon: LayoutDashboard, end: true },
-  { label: "Booking Management", to: "/bookings", icon: CalendarCheck },
-  { label: "Drivers Management", to: "/drivers", icon: Truck },
-  { label: "Live Trips & Tracking", to: "/live-trips", icon: MapPin },
-  { label: "Users Management", to: "/users", icon: Users },
-  { label: "Payment", to: "/payment", icon: CreditCard },
-  { label: "Promotions", to: "/promotions", icon: Gem },
-  { label: "Demographics", to: "/demographics", icon: ChartBar },
-  { label: "Support", to: "/support", icon: LifeBuoy },
-  { label: "Settings", to: "/settings", icon: Settings },
-];
+import { useAuth } from "@/lib/auth";
+import { NAV_ITEMS } from "@/lib/nav";
 
 interface SidebarProps {
   open: boolean;
@@ -37,6 +14,8 @@ const LOGO_DARK = ("./22logo-Dark.png");
 
 
 export function Sidebar({ open, onClose }: SidebarProps) {
+  const { can } = useAuth();
+  const items = NAV_ITEMS.filter((i) => can(i.permission));
   return (
     <>
       {/* Mobile overlay */}

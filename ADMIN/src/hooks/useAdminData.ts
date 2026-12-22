@@ -12,6 +12,10 @@ import type {
   DashboardStats,
   Paginated,
   Promo,
+  RefundAction,
+  TeamData,
+  AdminRole,
+  Permission,
 } from "@/types/api";
  
 // ── Dashboard ───────────────────────────────────────────────────
@@ -339,3 +343,41 @@ export function useUserMilestones(params?: Record<string, string>) {
 }
 
 //   export const useBookingStats = useDashboard;
+
+// ── Refunds ─────────────────────────────────────────────────────
+export const useResolveRefund = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, action, note }: { id: string; action: RefundAction; note?: string }) =>
+      api.post<{ message: string; paystackStatus?: string }>(`/admin/bookings/${id}/refund`, { action, note }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["bookings"] });
+      qc.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+  });
+};
+
+// ── Admin team ──────────────────────────────────────────────────
+export type AccessInput = { adminRole: AdminRole; permissions: Permission[]; require2fa: boolean };
+
+export const useTeam = () =>
+  useQuery({ queryKey: ["team"], queryFn: () => api.get<TeamData>("/admin/team") });
+
+const useTeamMutation = <V, R = unknown>(fn: (v: V) => Promise<R>) => {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: ["team"] }) });
+};
+
+export const useInviteAdmin = () =>
+  useTeamMutation((b: AccessInput & { email: string; name: string }) =>
+    api.post<{ message: string; code: string; expiresAt: string }>("/admin/team/invites", b));
+export const useResendInvite = () =>
+  useTeamMutation((id: string) => api.post<{ message: string; code: string }>(`/admin/team/invites/${id}/resend`, {}));
+export const useRevokeInvite = () => useTeamMutation((id: string) => api.delete(`/admin/team/invites/${id}`));
+export const useUpdateAdminAccess = () =>
+  useTeamMutation(({ userId, ...b }: AccessInput & { userId: string }) => api.patch(`/admin/team/${userId}`, b));
+export const useSetAdminActive = () =>
+  useTeamMutation(({ userId, isActive }: { userId: string; isActive: boolean }) =>
+    api.patch(`/admin/team/${userId}/status`, { isActive }));
+export const useResetAdmin2fa = () =>
+  useTeamMutation((userId: string) => api.post<{ message: string }>(`/admin/team/${userId}/reset-2fa`, {}));

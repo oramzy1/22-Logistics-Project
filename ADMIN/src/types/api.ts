@@ -143,6 +143,8 @@ export type AdminUser = {
 };
 
 export type DashboardStats = {
+  /** Paid bookings whose customer asked for a refund, not yet resolved. */
+  refundsPending?: number;
   totalBookings: number;
   bookingsChangeFromYesterday: number;
   totalRevenue: number;
@@ -314,3 +316,57 @@ export type AdminSocketPayloads = {
   "admin:payment_received": { bookingId?: string; amount?: number };
   "admin:error": { message?: string };
 };
+
+// ── Admin team and roles (Backend lib/adminAccess.ts) ──
+export type Permission =
+  | "dashboard" | "bookings" | "drivers" | "live_trips" | "users" | "payments"
+  | "promotions" | "demographics" | "support" | "settings" | "admins";
+export type AdminRole = "SUPER_ADMIN" | "OPERATIONS" | "FINANCE" | "SUPPORT" | "CUSTOM";
+
+export type AdminMe = {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  phone?: string | null;
+  avatarUrl?: string | null;
+  adminRole: AdminRole;
+  permissions: Permission[];
+  require2fa: boolean;
+  twoFactorOn: boolean;
+};
+
+export type TeamAdmin = {
+  id: string;
+  name: string;
+  email: string;
+  avatarUrl: string | null;
+  isActive: boolean;
+  createdAt: string;
+  adminRole: AdminRole;
+  permissions: Permission[];
+  require2fa: boolean;
+  twoFactor: ("email" | "totp")[];
+  isYou: boolean;
+};
+
+export type TeamInvite = {
+  id: string;
+  email: string;
+  name: string;
+  adminRole: AdminRole;
+  permissions: Permission[];
+  require2fa: boolean;
+  expiresAt: string;
+  createdAt: string;
+  expired: boolean;
+};
+
+export type TeamData = {
+  admins: TeamAdmin[];
+  invites: TeamInvite[];
+  roles: Record<AdminRole, Permission[]>;
+  permissions: Permission[];
+};
+
+export type RefundAction = "paystack" | "manual" | "decline";

@@ -48,3 +48,15 @@ export const verifyTransaction = async (
   const response = await paystackClient.get(`/transaction/verify/${reference}`);
   return response.data.data;
 };
+
+/** `data` of POST /refund (fields we use). status is e.g. "pending" or "processed". */
+export type PaystackRefundData = { status: string; amount: number };
+
+/** Refunds a whole transaction (no amount = the full amount). */
+export const refundTransaction = async (reference: string, customerNote?: string): Promise<PaystackRefundData> => {
+  const response = await paystackClient.post("/refund", {
+    transaction: reference,
+    ...(customerNote ? { customer_note: customerNote } : {}),
+  });
+  return response.data.data;
+};

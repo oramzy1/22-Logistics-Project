@@ -4,6 +4,7 @@ import crypto from "crypto";
 import { Prisma } from "@prisma/client";
 import { Response } from "express";
 import { createNotification, notifyAdmins } from "../lib/notifications";
+import { getSwitch, VERIFY_FIRST_MESSAGE } from "../lib/appSwitches";
 import {
   initializeTransaction,
   PaystackInitData,
@@ -90,9 +91,11 @@ export const createBooking = async (req: AuthRequest, res: Response) => {
 
     const customer = await prisma.user.findUnique({
       where: { id: customerId },
-      select: { email: true, name: true, role: true },
+      select: { email: true, name: true, role: true, isVerified: true },
     });
     if (!customer) return res.status(404).json({ message: "User not found" });
+    if (!customer.isVerified && (await getSwitch("require_email_verification")))
+      return res.status(403).json({ code: "EMAIL_NOT_VERIFIED", message: `${VERIFY_FIRST_MESSAGE} Then you can book.` });
 
     // Company owner, or staff booking a Company Trip: a company schedule.
     // Staff can also book a Personal Trip, which the company never sees.
@@ -905,6 +908,15 @@ export const cancelBookingWithReason = async (
       "BOOKING_CANCELLED",
       id,
     );
+
+    if (requestRefund && booking.paymentStatus === "PAID") {
+      await notifyAdmins(
+        "Refund Requested",
+        `A customer cancelled booking ${booking.trackingId ?? id} and asked for a refund of ₦${booking.totalAmount.toLocaleString("en-NG")}. See Payment → Refunds.`,
+        "REFUND_REQUESTED",
+        id,
+      ).catch((e) => console.error("notifyAdmins (refund) failed:", e instanceof Error ? e.message : e));
+    }
 
     res.json({
       message: "Booking cancelled",

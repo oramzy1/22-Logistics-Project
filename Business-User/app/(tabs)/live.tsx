@@ -134,6 +134,22 @@ export default function LiveTabScreen() {
   //   (prices.price_airport ?? 0) - (activeBooking?.totalAmount ?? 0),
   // );
 
+  const paidExtensionMinutes =
+    activeBooking?.extensions
+      ?.filter((e: any) => e.paymentStatus === "PAID")
+      ?.reduce((sum: number, e: any) => {
+        // extension hours stored as e.hours
+        return sum + (e.hours ?? 0) * 60;
+      }, 0) ?? 0;
+
+  const timerOptions = {
+    tripStartedAt:
+      activeBooking?.status === "IN_PROGRESS"
+        ? (activeBooking as any).updatedAt // fallback: when status changed to IN_PROGRESS
+        : null,
+    extensionMinutes: paidExtensionMinutes,
+  };
+
   const [timeResult, setTimeResult] = useState(() =>
     getRideTimeRemaining(
       activeBooking?.packageType ?? "",
@@ -147,14 +163,6 @@ const extensions = [
   { h: "2-Hours", p: formatPrice(prices.ext_price_2_hours), hours: 2 },
   { h: "3-Hours", p: formatPrice(prices.ext_price_3_hours), hours: 3 },
 ];
-
-  const paidExtensionMinutes =
-    activeBooking?.extensions
-      ?.filter((e: any) => e.paymentStatus === "PAID")
-      ?.reduce((sum: number, e: any) => {
-        // extension hours stored as e.hours
-        return sum + (e.hours ?? 0) * 60;
-      }, 0) ?? 0;
 
       const PACKAGE_BASE_HOURS: Record<string, number> = {
   "3 Hours": 3,
@@ -173,14 +181,6 @@ const currentEndAt =
         baseDurationHours + paidExtensionMinutes / 60,
       )
     : null;
-
-  const timerOptions = {
-    tripStartedAt:
-      activeBooking?.status === "IN_PROGRESS"
-        ? (activeBooking as any).updatedAt // fallback: when status changed to IN_PROGRESS
-        : null,
-    extensionMinutes: paidExtensionMinutes,
-  };
 
   const openUpgradeSheet = async (bookingIdArg?: string) => {
     const id = bookingIdArg ?? activeBooking?.id;

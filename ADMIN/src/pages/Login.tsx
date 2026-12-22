@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -7,21 +7,30 @@ import { CodeEntry, SixDigits } from "@/components/CodeEntry";
 import { LabeledInput, NewPasswordFields, PasswordInput } from "@/components/PasswordFields";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { Challenge, isPasswordValid, security } from "@/lib/security";
+import { Challenge, isPasswordValid, security, SetupRequired, SignedIn } from "@/lib/security";
+import { TwoFactorSetup } from "@/components/TwoFactorSetup";
 
-type Step = "password" | "code" | "forgot" | "reset";
+type Step = "password" | "code" | "forgot" | "reset" | "invite" | "inviteDetails" | "setup";
 const TITLES: Record<Step, [string, string]> = {
   password: ["Admin sign in", "Enter your credentials to continue"],
   code: ["Two-step verification", "Confirm it is you"],
   forgot: ["Forgot password", "We will email you a code to set a new password"],
   reset: ["Set a new password", "Enter the code we emailed you"],
+  invite: ["Accept your invitation", "Enter the email you were invited with and the code from the email"],
+  inviteDetails: ["Create your admin account", "Choose the name and password you'll sign in with"],
+  setup: ["Set up two-step verification", "One more step to protect your account"],
 };
 
 const Login = () => {
   const { login, completeSignIn } = useAuth();
   const navigate = useNavigate();
-  const [step, setStep] = useState<Step>("password");
-  const [email, setEmail] = useState("");
+  const [params] = useSearchParams();
+  // The invitation email's button opens /login?invite=CODE&email=...
+  const [step, setStep] = useState<Step>(params.get("invite") ? "invite" : "password");
+  const [email, setEmail] = useState(params.get("email") ?? "");
+  const [inviteCode, setInviteCode] = useState(params.get("invite") ?? "");
+  const [name, setName] = useState("");
+  const [setup, setSetup] = useState<SetupRequired | null>(null);
   const [password, setPassword] = useState("");
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [code, setCode] = useState("");
@@ -49,16 +58,54 @@ const Login = () => {
     }
   };
 
+  /** Sign-in needs a code, or two-step setup first: move to that step. Otherwise rethrows. */
+  const nextStep = (err: unknown) => {
+    if (err instanceof ApiError && err.data.code === "TWO_FACTOR_REQUIRED") {
+      setChallenge(err.data as unknown as Challenge);
+      return go("code");
+    }
+    if (err instanceof ApiError && err.data.code === "TWO_FACTOR_SETUP_REQUIRED") {
+      setSetup(err.data as unknown as SetupRequired);
+      return go("setup");
+    }
+    throw err;
+  };
+
   const signIn = run(async () => {
     try {
       await login(email, password);
       home();
     } catch (err) {
-      if (!(err instanceof ApiError) || err.data.code !== "TWO_FACTOR_REQUIRED") throw err;
-      setChallenge(err.data as unknown as Challenge);
-      go("code");
+      nextStep(err);
     }
   });
+
+  const checkInvite = run(async () => {
+    const invite = await security.checkInvite(email, inviteCode);
+    setName(invite.name);
+    go("inviteDetails");
+  });
+
+  const acceptInvite = run(async () => {
+    if (!name.trim()) throw new Error("Please enter your name");
+    if (!isPasswordValid(newPassword)) throw new Error("The password does not meet the requirements");
+    if (newPassword !== confirm) throw new Error("The passwords do not match");
+    try {
+      completeSignIn(await security.acceptInvite(email, inviteCode, name.trim(), newPassword));
+      toast.success("Welcome to the 22Logistics admin team");
+      home();
+    } catch (err) {
+      // The account now exists: later steps continue with sign-in.
+      setPassword("");
+      nextStep(err);
+    }
+  });
+
+  const finishSetup = (session: SignedIn) => {
+    completeSignIn(session);
+    toast.success("Two-step verification is on");
+    home();
+  };
 
   const verify = async (value: string) => {
     if (!challenge) return;
@@ -120,7 +167,31 @@ const Login = () => {
             <PasswordInput label="Password" autoComplete="current-password" value={password} onChange={setPassword} />
             {submit("Sign in")}
             {link("Forgot password?", () => go("forgot"))}
+            {link("I have an invitation", () => go("invite"))}
           </form>
+        )}
+
+        {step === "invite" && (
+          <form onSubmit={checkInvite} className="space-y-4">
+            {emailField}
+            <LabeledInput label="Invitation code" required autoComplete="off" value={inviteCode} maxLength={12}
+              onChange={(e) => setInviteCode(e.target.value.toUpperCase())} placeholder="8 letters and numbers" />
+            {submit("Continue")}
+            {link("Back to sign in", () => go("password"))}
+          </form>
+        )}
+
+        {step === "inviteDetails" && (
+          <form onSubmit={acceptInvite} className="space-y-4">
+            <LabeledInput label="Your name" required autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
+            <NewPasswordFields password={newPassword} confirm={confirm} onPassword={setNewPassword} onConfirm={setConfirm} />
+            {submit("Create account")}
+            {link("Back", () => go("invite"))}
+          </form>
+        )}
+
+        {step === "setup" && setup && (
+          <TwoFactorSetup setup={setup} onDone={finishSetup} onExpired={() => go("password")} />
         )}
 
         {step === "code" && challenge && (

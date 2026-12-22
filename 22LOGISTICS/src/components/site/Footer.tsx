@@ -68,7 +68,9 @@ export function Footer() {
           <p className="mb-3 text-sm text-white/70">Download our App</p>
           <div className="flex flex-col gap-3">
             <a
-              href="#"
+              href="https://apps.apple.com/app/22logistics/id6849325346"
+              target="_blank"
+              rel="noopener noreferrer"
               className="inline-flex items-center gap-2 rounded-md bg-white/10 px-3 py-2 text-sm hover:bg-white/15"
             >
               <Apple size={18} />{" "}
@@ -78,7 +80,9 @@ export function Footer() {
               </span>
             </a>
             <a
-              href="#"
+              href="https://play.google.com/store/apps/details?id=com.vendoramarketplace.logistics"
+              target="_blank"
+              rel="noopener noreferrer"
               className="inline-flex items-center gap-2 rounded-md bg-white/10 px-3 py-2 text-sm hover:bg-white/15"
             >
               <Play size={18} />{" "}

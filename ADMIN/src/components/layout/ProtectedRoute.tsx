@@ -4,7 +4,8 @@ import { Loader2 } from 'lucide-react';
 
 export function ProtectedRoute() {
   const { user, isLoading } = useAuth();
-  if (isLoading) return (
+  // Wait for the role too, so pages don't flash "no access".
+  if (isLoading || (user && !user.permissions)) return (
     <div className="min-h-screen flex items-center justify-center">
       <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
     </div>

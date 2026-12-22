@@ -21,6 +21,8 @@ import Login from "./pages/Login.tsx";
 import { useEffect, useState } from "react";
 import Promotions from "./pages/Promotions.tsx";
 import TripDemographics from "./pages/Demographics.tsx";
+import AdminTeam from "./pages/AdminTeam.tsx";
+import { RequirePermission } from "@/components/layout/RequirePermission";
 
 const queryClient = new QueryClient();
 
@@ -66,16 +68,23 @@ const App = () => (
             <Route path="/login" element={<Login />} />
            <Route element={<ProtectedRoute />}>
             <Route element={<AdminLayout />}>
-              <Route path="/" element={<Dashboard />} />
-              <Route path="/bookings" element={<Bookings />} />
-              <Route path="/drivers" element={<Drivers />} />
-              <Route path="/live-trips" element={<LiveTrips />} />
-              <Route path="/users" element={<Users />} />
-              <Route path="/payment" element={<Payment />} />
-              <Route path="/demographics" element={<TripDemographics />} />
-              <Route path="/promotions" element={<Promotions />} />
-              <Route path="/support" element={<Support />} />
-              <Route path="/settings" element={<Settings />} />
+              {([
+                ["/", "dashboard", <Dashboard />],
+                ["/bookings", "bookings", <Bookings />],
+                ["/drivers", "drivers", <Drivers />],
+                ["/live-trips", "live_trips", <LiveTrips />],
+                ["/users", "users", <Users />],
+                ["/payment", "payments", <Payment />],
+                ["/demographics", "demographics", <TripDemographics />],
+                ["/promotions", "promotions", <Promotions />],
+                ["/support", "support", <Support />],
+                ["/team", "admins", <AdminTeam />],
+                ["/settings", "settings", <Settings />],
+              ] as const).map(([path, permission, page]) => (
+                <Route key={path} element={<RequirePermission permission={permission} />}>
+                  <Route path={path} element={page} />
+                </Route>
+              ))}
               <Route path="/account" element={<Account />} />
             </Route>
            </Route>

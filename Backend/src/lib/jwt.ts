@@ -41,3 +41,15 @@ export const verifyAuthToken = (token: string): AuthTokenPayload => {
     throw new Error("Malformed token");
   return { id: decoded.id, role: decoded.role };
 };
+
+// Proof that the password (or invitation) step passed, for an admin who must
+// set up two-step verification before getting a session.
+export const signSetupToken = (userId: string) =>
+  jwt.sign({ sub: userId, purpose: "2fa-setup" }, secret(), { expiresIn: "30m" });
+
+export const verifySetupToken = (token: string): string => {
+  const decoded = jwt.verify(token, secret());
+  if (typeof decoded !== "object" || decoded.purpose !== "2fa-setup" || typeof decoded.sub !== "string")
+    throw new Error("Malformed setup token");
+  return decoded.sub;
+};

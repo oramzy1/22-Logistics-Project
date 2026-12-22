@@ -1,0 +1,40 @@
+# EAS builds upload this repository. When this file exists, EAS ignores every
+# .gitignore, so the apps' own rules are repeated below.
+
+# Only the two mobile apps are needed to build
+/*
+!/Business-User
+!/Driver
+
+# Private keys and secrets: never upload
+*adminsdk*.json
+.env
+.env.*
+!.env.example
+*.jks
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+
+# Rules from Business-User/.gitignore and Driver/.gitignore
+node_modules
+.expo
+dist
+web-build
+expo-env.d.ts
+.kotlin
+*.orig.*
+.metro-health-check*
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+.DS_Store
+*.tsbuildinfo
+app-example
+/Business-User/ios
+/Business-User/android
+/Driver/ios
+/Driver/android
+.vscode

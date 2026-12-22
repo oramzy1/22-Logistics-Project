@@ -12,7 +12,8 @@ export const NetworkProvider = ({ children }: { children: React.ReactNode }) => 
 
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener((state) => {
-      setIsConnected(!!(state.isConnected && state.isInternetReachable));
+      // null means "not checked yet", which is not offline.
+      setIsConnected(state.isConnected !== false && state.isInternetReachable !== false);
     });
     return () => unsubscribe();
   }, []);

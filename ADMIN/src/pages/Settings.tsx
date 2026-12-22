@@ -33,15 +33,31 @@ const Field = ({ label, children }: { label: string; children: React.ReactNode }
   </div>
 );
 
-const Toggle = ({ label, desc, defaultOn = false }: { label: string; desc?: string; defaultOn?: boolean }) => {
-  const [on, setOn] = useState(defaultOn);
+/** An on/off setting saved straight away (Backend lib/appSwitches.ts). */
+const SettingSwitch = ({ settingKey, label, desc, offNote, defaultOn = true }: {
+  settingKey: string; label: string; desc: string; offNote: string; defaultOn?: boolean;
+}) => {
+  const { data: settings } = useSettings();
+  const update = useUpdateSettings();
+  const row = settings?.find((s) => s.key === settingKey);
+  const on = row ? row.value === "true" : defaultOn;
   return (
     <div className="flex items-start justify-between gap-3 py-2">
       <div>
         <p className="text-sm font-medium">{label}</p>
-        {desc && <p className="text-xs text-muted-foreground mt-0.5">{desc}</p>}
+        <p className="text-xs text-muted-foreground mt-0.5">{desc}</p>
+        {!on && <p className="text-xs text-warning mt-1">{offNote}</p>}
       </div>
-      <Switch checked={on} onCheckedChange={setOn} />
+      <Switch
+        checked={on}
+        disabled={!settings || update.isPending}
+        onCheckedChange={(v) =>
+          update.mutate([{ key: settingKey, value: String(v) }], {
+            onSuccess: () => toast.success(`${label}: ${v ? "on" : "off"}`),
+            onError: (e: Error) => toast.error(e?.message || "Could not save"),
+          })
+        }
+      />
     </div>
   );
 };
@@ -568,8 +584,18 @@ const [sessionTimeout, setSessionTimeout] = useState(() => localStorage.getItem(
         </Section>
 
         <Section icon={Building2} title="Individual & Business Controls">
-          <Toggle label="New Business Registrations" desc="Allow new business accounts to register" defaultOn />
-          <Toggle label="Require Email Verification" desc="Customers must verify before booking" defaultOn />
+          <SettingSwitch
+            settingKey="allow_business_registration"
+            label="New Business Registrations"
+            desc="Allow new business accounts to be created, at sign-up or by adding business details to an existing account"
+            offNote="Off: new business sign-ups are refused. Existing business accounts and their staff keep working."
+          />
+          <SettingSwitch
+            settingKey="require_email_verification"
+            label="Require Email Verification"
+            desc="Customers who sign up with a password must confirm their email before they can sign in and book"
+            offNote="Off: customers can sign in and book before confirming their email. Drivers must still verify."
+          />
         </Section>
 
 <Section icon={Bell} title="Notifications">

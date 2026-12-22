@@ -27,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { useDashboard, useChartData } from "@/hooks/useAdminData";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { useAuth } from "@/lib/auth";
 
 const revenue = [
   { day: "Mon", v: 1800 },
@@ -107,6 +108,7 @@ const RIDE_TYPES = [
 
 const Dashboard = () => {
   const { data, isLoading } = useDashboard();
+  const { can } = useAuth();
   const [period, setPeriod] = useState<string>("7d");
   const [rideType, setRideType] = useState<string>("ALL");
   const { data: charts } = useChartData(period, rideType);
@@ -180,6 +182,15 @@ const Dashboard = () => {
         subtitle="Welcome back! Here's your overview"
         actions={<ChartControls />}
       />
+
+      {!!data?.refundsPending && can("payments") && (
+        <Link to="/payment" className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm hover:bg-warning/15">
+          <span>
+            <strong>{data.refundsPending} refund request{data.refundsPending === 1 ? "" : "s"}</strong> waiting. Customers cancelled paid trips and asked for their money back.
+          </span>
+          <span className="font-medium whitespace-nowrap">Review →</span>
+        </Link>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <div className="grid grid-cols-2 gap-4 lg:col-span-2">

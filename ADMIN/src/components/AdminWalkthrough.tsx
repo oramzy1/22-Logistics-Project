@@ -20,6 +20,7 @@ import {
 
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { NAV_ITEMS } from "@/lib/nav";
 
 const LEGACY_DONE_KEY = "22logistics_walkthrough_done";
 
@@ -740,8 +741,14 @@ export function AdminWalkthrough({
   onComplete,
   replay = false,
 }: AdminWalkthroughProps) {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const userId = user?.id;
+  // Skip pages this admin's role can't open.
+  const steps = STEPS.filter((st) => {
+    const href = st.selector?.match(/^a?\[href="([^"]+)"\]/)?.[1];
+    const item = href && NAV_ITEMS.find((i) => i.to === href);
+    return !item || can(item.permission);
+  });
   const [active, setActive] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
   const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
@@ -788,7 +795,7 @@ export function AdminWalkthrough({
     setMounted(true);
   }, []);
 
-  const currentStep = STEPS[stepIndex];
+  const currentStep = steps[stepIndex];
 
   // Resolve target element rect
   const resolveRect = useCallback(() => {
@@ -827,7 +834,7 @@ export function AdminWalkthrough({
   }, [active, stepIndex]);
 
   const handleNext = () => {
-    if (stepIndex >= STEPS.length - 1) {
+    if (stepIndex >= steps.length - 1) {
       handleComplete();
     } else {
       setStepIndex((i) => i + 1);
@@ -874,7 +881,7 @@ export function AdminWalkthrough({
       <WalkthroughCard
         step={currentStep}
         stepIndex={stepIndex}
-        totalSteps={STEPS.length}
+        totalSteps={steps.length}
         onNext={handleNext}
         onPrev={handlePrev}
         onSkip={handleSkip}

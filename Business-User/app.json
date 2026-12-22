@@ -12,8 +12,9 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.vendoramarketplace.logistics",
       "infoPlist": {
-         "NSCameraUsageDescription": "Allow access to camera",
-    "NSMicrophoneUsageDescription": "Allow access to microphone",
+        "NSCameraUsageDescription": "The camera is used for video calls with your driver about a trip.",
+        "NSMicrophoneUsageDescription": "The microphone is used for calls with your driver about a trip.",
+        "NSPhotoLibraryUsageDescription": "Your photos are used only when you choose one for your profile photo, company logo or a support attachment.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
@@ -38,6 +39,7 @@
     "plugins": [
       "expo-router",
       "./plugins/withCleanSplash",
+      "./plugins/withGooglePods",
       [
         "expo-splash-screen",
         {

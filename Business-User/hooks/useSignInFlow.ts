@@ -5,6 +5,7 @@ import { useRouter } from "expo-router";
 import { SecurityService } from "@/api/security.service";
 import { showToast } from "@/app/utils/toast";
 import { useAuth } from "@/context/AuthContext";
+import { useLoading } from "@/context/LoadingContext";
 import {
   biometricName, canUseBiometrics, forgetAccount, getTrustToken, readBiometricToken, refreshSavedAccount, saveTrustToken,
   savedAccounts, setAskedAboutBiometrics, turnOnBiometrics, wasAskedAboutBiometrics,
@@ -39,6 +40,7 @@ export async function offerBiometrics(user: AccountUser) {
 export function useSignInFlow() {
   const router = useRouter();
   const { setAuthData, refreshUser } = useAuth();
+  const { showLoading, hideLoading } = useLoading();
 
   const finishSignIn = useCallback(
     async (data: any) => {
@@ -79,13 +81,17 @@ export function useSignInFlow() {
       showToast.info("Please sign in with your password", "The fingerprint or face on this phone has changed.");
       return;
     }
+    showLoading(`Signing in as ${account.name}...`); // the fingerprint or face was accepted
     try {
       await finishSignIn(await SecurityService.biometricSignIn(token, await getTrustToken(account.id)));
     } catch (err: any) {
       if (openTwoFactor(err)) return;
       if (err?.response?.data?.code === "BIOMETRIC_REVOKED") await forgetAccount(account.id);
       showToast.error("Could not sign in", err?.response?.data?.message ?? "Please check your connection and try again.");
+    } finally {
+      hideLoading();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [finishSignIn, openTwoFactor]);
 
   return { finishSignIn, openTwoFactor, signInWithBiometrics };

@@ -583,11 +583,11 @@ export const sendExtensionEmail = async (
   );
 };
 
-// Store links for staff invites. Set APP_STORE_URL once the iOS app is live.
+// Store links for staff invites.
 const PLAY_STORE_URL =
   process.env.PLAY_STORE_URL ??
   "https://play.google.com/store/apps/details?id=com.vendoramarketplace.logistics";
-const APP_STORE_URL = process.env.APP_STORE_URL ?? "";
+const APP_STORE_URL = process.env.APP_STORE_URL ?? "https://apps.apple.com/app/22logistics/id6849325346";
 
 const MEMBER_ROLE_TEXT: Record<string, string> = {
   ADMIN: "Company Administrator (manage staff, view all company schedules, reports and invoices)",
@@ -651,5 +651,50 @@ export const sendBusinessInviteEmail = async (
       </p>
     </div>
     `,
+  );
+};
+
+const ADMIN_ROLE_TEXT: Record<string, string> = {
+  SUPER_ADMIN: "Super Admin (everything, including managing other admins)",
+  OPERATIONS: "Operations (bookings, drivers, live trips, users and support)",
+  FINANCE: "Finance (payments, refunds, promotions and bookings)",
+  SUPPORT: "Support (support tickets, bookings, live trips and users)",
+  CUSTOM: "Custom (the areas chosen for you)",
+};
+
+/** Invitation to the admin dashboard. The link fills in the code when ADMIN_DASHBOARD_URL is set. */
+export const sendAdminInviteEmail = async (
+  email: string,
+  d: { name: string; inviterName: string; adminRole: string; code: string; expiresAt: Date; require2fa: boolean },
+) => {
+  const base = (process.env.ADMIN_DASHBOARD_URL ?? "").replace(/\/+$/, "");
+  const link = base ? `${base}/login?invite=${encodeURIComponent(d.code)}&email=${encodeURIComponent(email)}` : "";
+  const expires = d.expiresAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  sendEmail(
+    email,
+    `You're invited to the 22Logistics admin dashboard`,
+    `
+    <div style="font-family:sans-serif;max-width:480px;margin:auto;padding:32px;border:1px solid #eee;border-radius:16px">
+      ${emailHeader()}
+      <h2 style="color:#0B1B2B;margin-bottom:8px">Hi ${escapeHtml(d.name)},</h2>
+      <p style="color:#374151;line-height:1.6">
+        <strong>${escapeHtml(d.inviterName)}</strong> has invited you to help run 22Logistics from the admin dashboard.
+      </p>
+      <p style="color:#374151;line-height:1.6;margin:0">Role: <strong>${escapeHtml(ADMIN_ROLE_TEXT[d.adminRole] ?? d.adminRole)}</strong></p>
+      <div style="background:#F9F6F0;border-radius:12px;padding:20px;margin:24px 0;border-left:4px solid #E4C77B">
+        <p style="color:#0B1B2B;font-weight:600;margin:0 0 8px">Your invitation code</p>
+        <p style="font-size:28px;font-weight:800;letter-spacing:4px;color:#0B1B2B;margin:0">${escapeHtml(d.code)}</p>
+        <ol style="color:#374151;font-size:14px;line-height:1.7;margin:12px 0 0;padding-left:18px">
+          <li>Open the admin dashboard${link ? "" : " sign-in page"} and choose <strong>I have an invitation</strong>.</li>
+          <li>Enter <strong>${escapeHtml(email)}</strong> and the code above, then choose a password.</li>
+          ${d.require2fa ? "<li>Set up two-step verification. Have Google Authenticator (or a similar app) ready on your phone.</li>" : ""}
+        </ol>
+        <p style="color:#6B7280;font-size:13px;margin:10px 0 0">The code works once and expires on ${expires}.</p>
+      </div>
+      ${link ? `<div style="text-align:center"><a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 20px;background:#0B1B2B;color:#E4C77B;text-decoration:none;border-radius:10px;font-weight:700">Accept invitation</a></div>` : ""}
+      <p style="color:#9CA3AF;font-size:13px;margin-top:24px">If you weren't expecting this, you can ignore this email.</p>
+    </div>
+    `,
+    `${d.inviterName} invited you to the 22Logistics admin dashboard as ${ADMIN_ROLE_TEXT[d.adminRole] ?? d.adminRole}.\n\nInvitation code: ${d.code}\n${link ? `\nAccept: ${link}\n` : ""}\nChoose "I have an invitation" on the sign-in page, enter this email and the code, then choose a password.${d.require2fa ? " You'll then set up two-step verification." : ""}\n\nThe code expires on ${expires}.`,
   );
 };

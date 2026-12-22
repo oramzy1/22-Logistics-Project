@@ -3,7 +3,11 @@ import { Request, Response } from "express";
 import { AddOn, BookingStatus, LicenseStatus, Prisma, PromoCode, Role } from "@prisma/client";
 import { isEnum } from "../lib/enums";
 import { buildSession } from "../lib/session";
-import { twoFactorChallenge } from "../lib/twoFactor";
+import { getSecurity, methodsOf, twoFactorChallenge } from "../lib/twoFactor";
+import { forgetAdminAccess, getAdminAccess } from "../lib/adminAccess";
+import { forgetSwitches, isSwitchKey } from "../lib/appSwitches";
+import { refundTransaction } from "../lib/paystack";
+import { setupRequired } from "./adminTeam.controller";
 import prisma from "../lib/prisma";
 import { getIO } from "../lib/socket";
 import { AuthRequest } from "../middlewares/auth.middleware";
@@ -44,7 +48,9 @@ async function audit(
 // ── AUTH ────────────────────────────────────────────────────────
 export const adminLogin = async (req: Request, res: Response) => {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body ?? {};
+    if (typeof email !== "string" || typeof password !== "string")
+      return res.status(401).json({ message: "Invalid credentials" });
     const user = await prisma.user.findUnique({
       where: { email: email.trim().toLowerCase() },
     });
@@ -57,6 +63,11 @@ export const adminLogin = async (req: Request, res: Response) => {
 
     const match = await bcrypt.compare(password, user.password);
     if (!match) return res.status(401).json({ message: "Invalid credentials" });
+
+    // An admin required to use two-step verification sets it up before any session.
+    const access = await getAdminAccess(user.id);
+    if (access?.require2fa && !methodsOf(await getSecurity(user.id)).length)
+      return res.status(403).json(setupRequired(user));
 
     const challenge = await twoFactorChallenge(user, req.body.trustToken);
     if (challenge) return res.status(403).json(challenge);
@@ -216,7 +227,10 @@ export const getDashboardStats = async (req: AuthRequest, res: Response) => {
           )
         : 0;
 
+    const refundsPending = await prisma.booking.count({ where: { refundRequested: true, paymentStatus: "PAID" } });
+
     const responseData = {
+      refundsPending,
       totalBookings,
       bookingsChangeFromYesterday: bookingsYesterday,
       totalRevenue,
@@ -457,9 +471,14 @@ export const getUserById = async (req: AuthRequest, res: Response) => {
 export const updateUserRole = async (req: AuthRequest, res: Response) => {
   try {
     const { role } = req.body;
-    const validRoles = ["INDIVIDUAL", "BUSINESS", "DRIVER", "ADMIN"];
+    // Admins are added only by invitation (Admin Team), so every admin has a role.
+    const validRoles = ["INDIVIDUAL", "BUSINESS", "DRIVER"];
     if (!validRoles.includes(role))
-      return res.status(400).json({ message: "Invalid role" });
+      return res.status(400).json({ message: "Invalid role. Add admins from Admin Team." });
+    const current = await prisma.user.findUnique({ where: { id: req.params.id }, select: { role: true } });
+    if (!current) return res.status(404).json({ message: "User not found" });
+    if (current.role === "ADMIN")
+      return res.status(400).json({ message: "Manage admin accounts from Admin Team." });
 
     const updated = await prisma.user.update({
       where: { id: req.params.id },
@@ -477,6 +496,9 @@ export const updateUserRole = async (req: AuthRequest, res: Response) => {
 export const setUserActiveStatus = async (req: AuthRequest, res: Response) => {
   try {
     const { isActive } = req.body;
+    const target = await prisma.user.findUnique({ where: { id: req.params.id }, select: { role: true } });
+    if (target?.role === "ADMIN")
+      return res.status(400).json({ message: "Manage admin accounts from Admin Team." });
     const updated = await prisma.user.update({
       where: { id: req.params.id },
       data: { isActive },
@@ -511,6 +533,8 @@ export const adminDeleteUser = async (req: AuthRequest, res: Response) => {
       },
     });
     if (!user) return res.status(404).json({ message: "User not found" });
+    if (user.role === "ADMIN")
+      return res.status(400).json({ message: "Manage admin accounts from Admin Team." });
 
     const hasHistory =
       user._count.bookingsAsCustomer > 0 || user._count.bookingsAsDriver > 0;
@@ -583,6 +607,9 @@ export const getAllBookings = async (req: AuthRequest, res: Response) => {
         );
     }
     if (req.query.customerId) where.customerId = req.query.customerId as string;
+    // Refund queue: asked for and still paid, or already refunded.
+    if (req.query.refund === "pending") Object.assign(where, { refundRequested: true, paymentStatus: "PAID" });
+    if (req.query.refund === "refunded") where.paymentStatus = "REFUNDED";
     if (search) {
       where.OR = [
         { trackingId: { contains: search, mode: "insensitive" } },
@@ -645,6 +672,8 @@ export const adminCancelBooking = async (req: AuthRequest, res: Response) => {
       data: {
         status: "CANCELLED",
         cancellationReason: reason ?? "Cancelled by admin",
+        // Paid trips we cancel are owed back: they join the refund queue.
+        ...(booking.paymentStatus === "PAID" ? { refundRequested: true } : {}),
       },
     });
 
@@ -661,6 +690,69 @@ export const adminCancelBooking = async (req: AuthRequest, res: Response) => {
     res.json({ message: "Booking cancelled", booking: updated });
   } catch (error) {
     res.status(500).json({ message: "Server error", error });
+  }
+};
+
+// ── REFUNDS ────────────────────────────────────────────────────
+// action "paystack": refund the full payment through Paystack now.
+// action "manual":   it was already refunded in Paystack (or by bank transfer).
+// action "decline":  no refund is due; the request leaves the queue.
+// Extension and upgrade payments are separate Paystack transactions and are
+// not included: refund those in Paystack if they are owed too.
+export const resolveRefund = async (req: AuthRequest, res: Response) => {
+  try {
+    const { id } = req.params;
+    const action = req.body?.action;
+    const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 500) : "";
+    if (!["paystack", "manual", "decline"].includes(action))
+      return res.status(400).json({ message: "Choose how to resolve this refund" });
+    if (action === "decline" && !note)
+      return res.status(400).json({ message: "Please give the customer a reason" });
+
+    const booking = await prisma.booking.findUnique({ where: { id } });
+    if (!booking) return res.status(404).json({ message: "Booking not found" });
+    if (booking.paymentStatus !== "PAID")
+      return res.status(400).json({ message: booking.paymentStatus === "REFUNDED" ? "This booking was already refunded" : "This booking was never paid" });
+    if (action !== "manual" && booking.status !== "CANCELLED")
+      return res.status(400).json({ message: "Cancel the booking before refunding it" });
+
+    let paystackStatus: string | undefined;
+    if (action === "paystack") {
+      if (!booking.paymentRef) return res.status(400).json({ message: "This booking has no Paystack reference. Refund it in Paystack, then choose 'Already refunded'." });
+      try {
+        paystackStatus = (await refundTransaction(booking.paymentRef, note || undefined)).status;
+      } catch (e) {
+        const msg = (e as { response?: { data?: { message?: string } } }).response?.data?.message;
+        return res.status(502).json({ message: `Paystack didn't accept the refund${msg ? `: ${msg}` : ""}. Nothing was changed.` });
+      }
+    }
+
+    // Only a booking still paid changes, so two admins can't refund it twice.
+    const changed = await prisma.booking.updateMany({
+      where: { id, paymentStatus: "PAID" },
+      data: action === "decline" ? { refundRequested: false } : { paymentStatus: "REFUNDED", refundRequested: false },
+    });
+    if (!changed.count) return res.status(409).json({ message: "Another admin already resolved this refund" });
+
+    const amount = `₦${booking.totalAmount.toLocaleString("en-NG")}`;
+    await createNotification(
+      booking.customerId,
+      action === "decline" ? "Refund Request Declined" : "Refund Processed",
+      action === "decline"
+        ? `Your refund request for booking ${booking.trackingId ?? ""} was declined: ${note}`
+        : `Your refund of ${amount} for booking ${booking.trackingId ?? ""} has been processed. It can take 3 to 10 working days to reach your account, depending on your bank.`,
+      "REFUND",
+      id,
+    );
+    await audit(req.user!.id, action === "decline" ? "DECLINE_REFUND" : "REFUND_BOOKING", "BOOKING", id, {
+      action, note, amount: booking.totalAmount, paystackStatus,
+    });
+    await cacheDel("admin:dashboard");
+    getIO().to(`user:${booking.customerId}`).emit("booking:updated", { id, paymentStatus: action === "decline" ? "PAID" : "REFUNDED" });
+    res.json({ message: action === "decline" ? "Refund request declined" : "Refund recorded", paystackStatus });
+  } catch (error) {
+    console.error("resolveRefund error:", error instanceof Error ? error.message : error);
+    res.status(500).json({ message: "Server error" });
   }
 };
 
@@ -749,7 +841,8 @@ export const updateSettings = async (req: AuthRequest, res: Response) => {
       const PRICE_KEY = /^(price_|ext_price_|fuel_)/; // all numeric, >= 0
     const bad = updates.filter(
       (u) => !u.key || isInterstateSettingKey(u.key) ||
-        isServiceAreaSettingKey(u.key) || (PRICE_KEY.test(u.key) && !(Number.isFinite(parseFloat(u.value)) && parseFloat(u.value) >= 0)),
+        isServiceAreaSettingKey(u.key) || (PRICE_KEY.test(u.key) && !(Number.isFinite(parseFloat(u.value)) && parseFloat(u.value) >= 0)) ||
+        (isSwitchKey(u.key) && u.value !== "true" && u.value !== "false"),
     );
     if (bad.length)
       return res.status(400).json({ message: `Invalid value for: ${bad.map((b) => b.key).join(", ")}` });
@@ -769,6 +862,7 @@ export const updateSettings = async (req: AuthRequest, res: Response) => {
     });
     await cacheDel("public:prices");
     await cacheDel("admin:settings")
+    if (updates.some((u) => isSwitchKey(u.key))) await forgetSwitches();
     getIO().emit("prices:updated");
     res.json({ message: "Settings updated", settings: results });
   } catch (error) {
@@ -788,7 +882,7 @@ export const getPublicPrices = async (req: Request, res: Response) => {
     });
     const prices: Record<string, number> = {};
     for (const s of settings)
-      if (!isInterstateSettingKey(s.key) && !isServiceAreaSettingKey(s.key)) prices[s.key] = parseFloat(s.value);
+      if (!isInterstateSettingKey(s.key) && !isServiceAreaSettingKey(s.key) && !isSwitchKey(s.key)) prices[s.key] = parseFloat(s.value);
 
     await cacheSet("public:prices", prices, 300);
   res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');

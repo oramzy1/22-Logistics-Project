@@ -59,6 +59,46 @@ model User {
   invitesSent   BusinessMember[] @relation("MemberInviter")
   security      UserSecurity?
   devices       TrustedDevice[]
+  adminProfile  AdminProfile?
+}
+
+// What an admin may open in the dashboard. An admin with no row has full
+// access (accounts from before roles existed).
+enum AdminRole {
+  SUPER_ADMIN
+  OPERATIONS
+  FINANCE
+  SUPPORT
+  CUSTOM
+}
+
+model AdminProfile {
+  userId      String    @id
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  adminRole   AdminRole @default(SUPER_ADMIN)
+  permissions String[]  // only used when adminRole is CUSTOM
+  require2fa  Boolean   @default(false) // must keep two-step verification on
+  invitedById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+// An emailed invitation to join the dashboard. Only the code's hash is kept.
+model AdminInvite {
+  id          String    @id @default(uuid())
+  email       String
+  name        String
+  adminRole   AdminRole
+  permissions String[]
+  require2fa  Boolean   @default(true)
+  codeHash    String    @unique
+  expiresAt   DateTime
+  invitedById String
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([email])
 }
 
 // Two-step verification settings. Kept off User so ordinary user queries never load them.

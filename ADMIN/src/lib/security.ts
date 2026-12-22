@@ -14,6 +14,8 @@ export type SecuritySettings = {
   recoveryCodesLeft: number;
   devices: { id: string; name: string; platform: string; lastUsedAt: string; current: boolean }[];
 };
+/** Sent instead of a session when this admin must set up two-step verification first. */
+export type SetupRequired = { setupToken: string; email: string };
 export type SignedIn = {
   token: string;
   trustToken?: string;
@@ -57,6 +59,20 @@ export const security = {
   newRecoveryCodes: (code: string) => api.post<{ recoveryCodes: string[] }>("/security/recovery-codes", { code }),
   setVerifyEvery: (days: number) => api.patch("/security/verify-every", { days }),
   removeDevice: (id: string) => api.delete(`/security/devices/${id}`),
+
+  // Admin invitations (no session yet)
+  checkInvite: (email: string, code: string) =>
+    api.post<{ name: string; adminRole: string; require2fa: boolean }>("/admin/invites/check", { email, code }),
+  acceptInvite: (email: string, code: string, name: string, password: string) =>
+    api.post<SignedIn>("/admin/invites/accept", { email, code, name, password, trustToken: getDeviceToken() }),
+
+  // Required two-step setup, proved by a setup token
+  setupTotpStart: (setupToken: string) => api.post<{ secret: string; qr: string }>("/admin/2fa-setup/totp/start", { setupToken }),
+  setupTotpConfirm: (setupToken: string, code: string) =>
+    api.post<SignedIn & { recoveryCodes: string[] }>("/admin/2fa-setup/totp/confirm", { setupToken, code, device: device() }),
+  setupEmailSend: (setupToken: string) => api.post("/admin/2fa-setup/email/send", { setupToken }),
+  setupEmailConfirm: (setupToken: string, code: string) =>
+    api.post<SignedIn>("/admin/2fa-setup/email/confirm", { setupToken, code, device: device() }),
 };
 
 /** Same rules as Backend/src/lib/password.validator.ts. */

@@ -22,12 +22,11 @@ import {
   useUsers,
   useSetUserStatus,
   useDeleteUser,
-  useUpdateUserRole,
 } from "@/hooks/useAdminData";
 import { toast } from "sonner";
 import { UserDetailSheet } from "@/components/dashboard/UserDetailSheet";
 import { DateRangeFilter } from "@/components/dashboard/DateRangeFilter";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { exportCSV } from "@/lib/export";
 
 const Users = () => {
@@ -41,7 +40,6 @@ const Users = () => {
   const { data, isLoading } = useUsers({ ...params, role: tab });
   const setStatus = useSetUserStatus();
   const deleteUser = useDeleteUser();
-  const updateRole = useUpdateUserRole();
 
   const users = data?.users ?? [];
   const total = data?.total ?? 0;
@@ -259,22 +257,11 @@ const Users = () => {
                           >
                             View Details
                           </DropdownMenuItem>
-                          {u.role !== "ADMIN" && (
-                            <DropdownMenuItem
-                              onClick={() =>
-                                updateRole.mutate(
-                                  { id: u.id, role: "ADMIN" },
-                                  {
-                                    onSuccess: () =>
-                                      toast.success("Upgraded to admin"),
-                                  },
-                                )
-                              }
-                            >
-                              Upgrade to Admin
+                          {u.role === "ADMIN" ? (
+                            <DropdownMenuItem asChild>
+                              <Link to="/team">Manage in Admin Team</Link>
                             </DropdownMenuItem>
-                          )}
-                          {u.isActive ? (
+                          ) : u.isActive ? (
                             <DropdownMenuItem
                               className="text-destructive"
                               onClick={() =>
@@ -305,7 +292,7 @@ const Users = () => {
                             </DropdownMenuItem>
                           )}
 
-                          <DropdownMenuItem
+                          {u.role !== "ADMIN" && <DropdownMenuItem
                             className="text-destructive"
                             onClick={() =>
                               deleteUser.mutate(u.id, {
@@ -314,7 +301,7 @@ const Users = () => {
                             }
                           >
                             Delete Account
-                          </DropdownMenuItem>
+                          </DropdownMenuItem>}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </td>

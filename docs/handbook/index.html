@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>22 Logistics handbook</title>
+<meta name="claude:search" content="An operations handbook for the 22 Logistics admin team, covering the customer app, the driver app and the admin dashboard. It has a first-day walkthrough, a page-by-page reference, the rules and timings the system follows, and a searchable list of common questions. Black and gold, with a search box at the top and a trip timeline as the opening graphic.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121212);--ink:light-dark(#16130e,#f1ece2);--mute:light-dark(#5d5548,#b5ab98);--line:light-dark(#e7e0d2,#2c2a26);--soft:light-dark(#f7f3ea,#1b1a17);--gold:#e3be74;--gold2:light-dark(#9a6f1e,#e3be74);--hero:#111111;--warn:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:84px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.1;margin:0}
+h1{font-size:clamp(34px,5vw,52px)}
+h2{font-size:clamp(26px,3.4vw,36px);margin-bottom:8px}
+h3{font-size:20px;margin-bottom:6px}
+p{margin:0 0 10px}ul,ol{margin:0 0 10px;padding-left:22px}li{margin:3px 0}
+a{color:var(--gold2)}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+header{background:var(--hero);color:#f4efe4}
+header .lead{font-size:18px;color:#cfc6b4;max-width:62ch;margin-top:12px}
+.find{display:flex;gap:8px;margin-top:22px;max-width:640px}
+.find input{flex:1;font:inherit;font-size:17px;padding:13px 16px;border-radius:12px;border:2px solid #3a352c;background:#1d1b17;color:#fff;min-height:50px}
+.find input:focus{outline:none;border-color:var(--gold)}
+.find button{font:inherit;font-weight:600;padding:0 18px;border-radius:12px;border:0;background:var(--gold);color:#111;min-height:50px;cursor:pointer}
+#count{color:#cfc6b4;margin-top:8px;min-height:24px;font-size:15px}
+.flow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:30px}
+.flow div{background:#1d1b17;border-top:4px solid #3a352c;border-radius:8px;padding:10px 10px 12px;font-size:14px;color:#d9d1c0}
+.flow b{display:block;color:#fff;font-size:15px;margin-bottom:3px}
+.flow .on{border-color:var(--gold)}
+.flow .x{border-color:#ff8a80}
+.flowcap{font-size:14px;color:#a79f8f;margin-top:10px}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav .scroll{display:flex;gap:4px;padding:8px max(5vw,16px);max-width:1280px;margin:0 auto;white-space:nowrap}
+nav a{flex:none;padding:10px 12px;border-radius:8px;text-decoration:none;color:var(--ink);font-weight:600;font-size:15px}
+nav a:hover,nav a:focus-visible{background:var(--soft)}
+section.part{border-bottom:1px solid var(--line)}
+section.part>.wrap>p.intro{color:var(--mute);max-width:70ch;font-size:17px;margin-bottom:22px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:16px}
+article{background:var(--soft);border-radius:14px;padding:18px 20px}
+article.wide{grid-column:1/-1}
+article p:last-child,article ul:last-child,article ol:last-child{margin-bottom:0}
+.tag{display:inline-block;font-size:13px;font-weight:600;color:var(--gold2);margin-bottom:6px}
+.steps{counter-reset:s;list-style:none;padding:0}
+.steps>li{counter-increment:s;position:relative;padding-left:44px;margin:0 0 14px}
+.steps>li::before{content:counter(s);position:absolute;left:0;top:0;width:30px;height:30px;border-radius:50%;background:var(--gold);color:#111;font-weight:700;display:grid;place-items:center;font-size:15px}
+.note{border-left:4px solid var(--warn);padding:2px 0 2px 12px;margin:10px 0}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute)}
+.scroll{overflow-x:auto}
+mark{background:var(--gold);color:#111;border-radius:3px;padding:0 1px}
+.hide{display:none!important}
+kbd{font:600 14px Inter,sans-serif;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+footer{color:var(--mute);font-size:14px}
+@media(max-width:860px){.flow{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:520px){.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.find{flex-direction:column}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+  <div class="wrap">
+    <h1>22 Logistics handbook</h1>
+    <p class="lead">Everything the admin team needs to run 22 Logistics day to day: how the customer app, the driver app and the admin dashboard work together, what each screen does, the rules the system follows, and answers to common questions.</p>
+    <form class="find" id="findForm" role="search">
+      <input id="q" type="search" placeholder="Search, for example: refund, assign driver, block a state" aria-label="Search the handbook" autocomplete="off">
+      <button type="submit">Search</button>
+    </form>
+    <div id="count" aria-live="polite">Tip: press <kbd>/</kbd> to search from anywhere on the page.</div>
+    <div class="flow" aria-label="The life of a booking">
+      <div><b>Pending</b>Booked, not yet paid. Deleted after 30 minutes if unpaid.</div>
+      <div class="on"><b>Awaiting driver</b>Paid. Every online driver can see it.</div>
+      <div class="on"><b>Accepted</b>A driver took it, or an admin assigned one.</div>
+      <div class="on"><b>Arrived</b>The driver is at the pickup.</div>
+      <div class="on"><b>In progress</b>The trip has started. It can be extended.</div>
+      <div class="on"><b>Completed</b>The driver ended the trip. The customer can rate it.</div>
+      <div class="x"><b>Cancelled</b>By the customer before the trip starts, or by an admin.</div>
+    </div>
+    <p class="flowcap">The life of every booking. These are the statuses you see in Booking Management.</p>
+  </div>
+</header>
+
+<nav aria-label="Sections"><div class="scroll">
+  <a href="#start">Start here</a><a href="#walkthrough">First-day walkthrough</a><a href="#daily">Daily routine</a><a href="#admin">Admin dashboard</a><a href="#customer">Customer app</a><a href="#driver">Driver app</a><a href="#rules">Rules and timings</a><a href="#faq">Questions</a><a href="#limits">Known limits</a><a href="#glossary">Glossary</a>
+</div></nav>
+
+<main>
+
+<section class="part band" id="start"><div class="wrap">
+  <h2>Start here</h2>
+  <p class="intro">22 Logistics lets people and companies in Nigeria book a car with a professional driver ahead of time. There are three products, all connected to one server, so a change in one shows up in the others within seconds.</p>
+  <div class="grid">
+    <article><span class="tag">For customers</span><h3>Customer app: 22 Logistics</h3><p>Individuals and businesses book a car with a driver for 3, 6 or 10 hours, several days, or an airport trip. They pay up front through Paystack, follow the trip, chat with or call the driver, extend the trip, and see their history and receipts. Business accounts add staff, spending limits, reports and invoices.</p><p>On the App Store and Google Play.</p></article>
+    <article><span class="tag">For drivers</span><h3>Driver app: 22 Logistics Driver</h3><p>Drivers register, upload their driver's licence and wait for approval. Once approved they go online, see paid bookings that need a driver, accept one, and run the trip: arrive, start, add stops, end. They can chat with and call the passenger.</p></article>
+    <article><span class="tag">For you</span><h3>Admin dashboard</h3><p>A website for the 22 Logistics team. Watch bookings and live trips, approve drivers, assign drivers when nobody has accepted, manage users, payments, promo codes and support tickets, and set every price, fuel rule and service area.</p></article>
+    <article class="wide"><span class="tag">How they connect</span><h3>One booking, start to finish</h3>
+      <ol class="steps">
+        <li>A customer schedules a trip in the customer app, at least 2 hours ahead and between 7:00 AM and 10:00 PM, and pays through Paystack.</li>
+        <li>The booking becomes <b>Awaiting driver</b>. Every approved driver who is online sees it in the driver app, and it appears in your Booking Management.</li>
+        <li>A driver accepts it. If nobody has accepted it 60 minutes and 30 minutes before the start time, every admin gets an alert. You can then assign a driver yourself from Drivers Management.</li>
+        <li>30 minutes before the start, the driver and the customer get a reminder.</li>
+        <li>The driver taps <b>Arrive at Pickup</b>, then <b>Start Trip</b>. If a trip still hasn't started 15 minutes after its start time, admins get an alert.</li>
+        <li>During the trip the customer can extend by 1, 2 or 3 hours, or upgrade to an airport ride, paying for it in the app.</li>
+        <li>The driver taps <b>End Trip</b>. The customer is asked to rate the driver, and the trip moves to history in both apps and to Completed in the dashboard.</li>
+      </ol></article>
+  </div>
+</div></section>
+
+<section class="part band" id="walkthrough"><div class="wrap">
+  <h2>First-day walkthrough</h2>
+  <p class="intro">Do these once, in order, on your first day. It takes about an hour and leaves you ready to run the service alone.</p>
+  <div class="grid">
+    <article><span class="tag">Step 1</span><h3>Sign in and secure your account</h3><ol><li>Open the admin dashboard. If you were invited by email, choose <b>I have an invitation</b>, enter your email and the 8-character code, and choose a password. Otherwise sign in with the email and password you were given.</li><li>If your role requires two-step verification, the dashboard asks you to set it up straight away, before anything else.</li><li>Open <b>My Account</b> (your name, top right) and change the password.</li><li>Under <b>Two-step verification</b>, choose <b>Set up authenticator app</b>. Scan the code with Google Authenticator, enter the 6-digit code, then save the recovery codes somewhere safe. Each code works once if you lose your phone.</li></ol></article>
+    <article><span class="tag">Step 2</span><h3>Take the dashboard tour</h3><p>The tour starts the first time you sign in. To see it again, go to <b>Settings</b> and press <b>Dashboard tour</b>. It points out each page in the left menu.</p></article>
+    <article><span class="tag">Step 3</span><h3>Check the prices</h3><p>Go to <b>Settings → Trip &amp; Pricing Settings</b>. Check the 3, 6 and 10 hour rates, the multi-day daily rate, the extension prices, the airport prices and the fuel price per litre. Customers see new prices as soon as you press <b>Save</b>; bookings already paid keep their old price.</p></article>
+    <article><span class="tag">Step 4</span><h3>Check where you operate</h3><p>In <b>Settings → Service Areas</b>, block any state or LGA you don't serve yet, with a reason customers will see. In <b>Multi-day Interstate Rates</b>, check the daily price for each destination state.</p></article>
+    <article><span class="tag">Step 5</span><h3>Approve waiting drivers</h3><p>Open <b>Drivers Management</b> and filter <b>License</b> to <b>Pending</b>. For each driver press <b>View</b>, check the licence photo and number against their name, check the vehicle details, then press <b>Approve</b> or <b>Reject</b>. Only approved drivers can accept rides.</p></article>
+    <article><span class="tag">Step 6</span><h3>Look at today's bookings</h3><p>Open <b>Booking Management</b> and filter <b>Status</b> to <b>Awaiting Driver</b>. These are paid trips that still need a driver. Sort out the soonest ones first (see <a href="#faq-nodriver">no driver has accepted</a>).</p></article>
+    <article><span class="tag">Step 7</span><h3>Open the support inbox</h3><p>Open <b>Support</b>. Reply to anything <b>Open</b>; the customer or driver sees your reply in the app. Set a ticket to <b>Resolved</b> when it's done.</p></article>
+    <article><span class="tag">Step 8</span><h3>Learn the promotions</h3><p>Open <b>Promotions</b>. See which codes are active, the automatic welcome promo for new users, and the rewards given at 1, 5, 10 and 20 bookings. Don't change anything until you've read <a href="#admin-promotions">Promotions</a>.</p></article>
+    <article><span class="tag">Step 9</span><h3>Install both apps</h3><p>Install the customer app and the driver app on a phone and sign in with the demo accounts. Walk through booking a trip and accepting it, so you know what customers and drivers see when they call for help.</p></article>
+  </div>
+</div></section>
+
+<section class="part band" id="daily"><div class="wrap">
+  <h2>Daily routine</h2>
+  <p class="intro">A short checklist that keeps trips on time. The bell at the top of the dashboard also alerts you to new bookings, drivers waiting for review and late trips.</p>
+  <div class="grid">
+    <article><span class="tag">Morning</span><h3>Before the first trips (7:00 AM)</h3><ul><li><b>Booking Management</b>, status <b>Awaiting Driver</b>: every trip today should have a driver at least an hour before it starts.</li><li><b>Drivers Management</b>, license <b>Pending</b>: approve or reject new drivers.</li><li><b>Support</b>: answer overnight tickets.</li></ul></article>
+    <article><span class="tag">During the day</span><h3>While trips run</h3><ul><li>Keep <b>Live Trips &amp; Tracking</b> open, to see every trip under way and its status.</li><li>Act on "no driver yet" and "trip is late" alerts straight away: call the driver from the trip panel, or assign another driver.</li><li>Answer support tickets within the hour.</li></ul></article>
+    <article><span class="tag">Evening</span><h3>After the last trips (10:00 PM)</h3><ul><li>Check that every trip that started today is <b>Completed</b>.</li><li>Look at <b>Payment</b> for today's takings.</li><li>Look ahead at tomorrow's <b>Awaiting Driver</b> trips.</li></ul></article>
+    <article><span class="tag">Weekly</span><h3>Once a week</h3><ul><li><b>Demographics</b>: the most popular pickups and stops, for planning driver locations.</li><li><b>Promotions</b>: expire old codes and look at redemptions.</li><li><b>Users Management</b>: look at new business accounts.</li><li>Export bookings and payments (CSV or PDF) for the accounts team.</li></ul></article>
+  </div>
+</div></section>
+
+<section class="part band" id="admin"><div class="wrap">
+  <h2>Admin dashboard, page by page</h2>
+  <p class="intro">The pages in the left menu, in order. Every list can be searched and filtered, and most can be exported. The search box in the top bar jumps to any page, booking or person.</p>
+  <div class="grid">
+    <article id="admin-dashboard"><span class="tag">Dashboard</span><h3>Dashboard</h3><p>The summary: total bookings, active drivers, total revenue and registered users, with charts of rides, revenue and bookings over time, and the most recent transactions. Use the date filter to change the period. <b>View all</b> opens Payment.</p></article>
+    <article id="admin-bookings"><span class="tag">Booking Management</span><h3>Booking Management</h3><p>Every booking, with counts of total, confirmed, pending and cancelled bookings. Search by booking ID or customer name. Filter by type (Individual or Business) and status (Awaiting Driver, Accepted, In Progress, Completed, Cancelled).</p><ul><li><b>View Details</b>: the full booking, including package, addresses, add-ons, price lines, customer and driver.</li><li><b>Cancel Booking</b>: cancels a booking that hasn't been completed. The customer is told. If it was paid, it goes into the refund queue on <b>Payment</b>; see <a href="#faq-refund">refunds</a>.</li><li><b>Refund requested</b> / <b>Refunded</b>: tags beside the status. Pick them in the status filter to list only those bookings.</li><li><b>Export CSV / Export PDF</b>: downloads the filtered list.</li></ul></article>
+    <article id="admin-drivers"><span class="tag">Drivers Management</span><h3>Drivers Management</h3><p>All drivers, with totals for trips completed, drivers online, pending trips, pending licences, confirmed bookings and deactivated drivers. Filter by licence status and online status.</p><p>Press <b>View</b> on a driver to see their phone, rating, acceptance rate, vehicle (type, brand and model, plate, colour), working hours and licence photo. From there you can:</p><ul><li><b>Approve</b> or <b>Reject</b> the licence.</li><li><b>Assign to a Ride</b>: pick a booking that's awaiting a driver. The trip goes straight to this driver.</li><li><b>Deactivate</b> or <b>Reactivate</b>: a deactivated driver can't sign in.</li><li><b>Delete</b>: removes the driver for good.</li></ul></article>
+    <article id="admin-live"><span class="tag">Live Trips &amp; Tracking</span><h3>Live Trips &amp; Tracking</h3><p>Every trip that's accepted or under way, with its driver and status: Trip accepted, En route, Arrived pickup, Trip in progress, Completed. Search by driver name or tracking ID. Press <b>View Trip</b> for the map of the pickup and drop-off, the schedule, add-ons, amount, the driver and vehicle, the customer, and <b>Call</b> and <b>Chat</b> buttons.</p><p class="note">The apps don't use GPS, so the map shows the trip's addresses, not the car's live position. Use the status and a call to the driver to know where a trip stands.</p></article>
+    <article id="admin-users"><span class="tag">Users Management</span><h3>Users Management</h3><p>Customer accounts, individual and business. Filter by Active or Deactivated, search, and export.</p><ul><li><b>View Details</b>: profile, company details and bookings.</li><li><b>Deactivate</b> or <b>Reactivate</b>: a deactivated customer can't sign in or book. Deactivating a company account also switches off its staff.</li><li><b>Delete Account</b>: removes the account for good.</li><li>Admin accounts can't be changed here; their menu opens <b>Admin Team</b>.</li></ul></article>
+    <article id="admin-payment"><span class="tag">Payment</span><h3>Payment</h3><p>Revenue and transactions, split into business and individual payments. Filter by Today, This Month, This Year or Live; by type; and by status (Paid, Completed, Cancelled). Search by customer and export the list. Payments are collected by Paystack; this page reflects what Paystack confirmed.</p><p><b>Refund requests</b>, at the top, lists paid bookings that were cancelled with a refund request, by the customer or by an admin. Press <b>Resolve</b> and choose one:</p><ul><li><b>Refund through Paystack now</b>: sends the full booking payment back. Paystack usually takes 3 to 10 working days.</li><li><b>Already refunded</b>: you did it in the Paystack dashboard or by transfer; this just records it.</li><li><b>Decline the request</b>: no refund is due. You must give a reason, which the customer sees.</li></ul><p>The customer gets a notification either way, and the action is saved in the audit log. Trip extensions and airport upgrades are paid separately: refund those in Paystack if they're owed too.</p></article>
+    <article id="admin-promotions"><span class="tag">Promotions</span><h3>Promotions</h3><p>Three tabs:</p><ul><li><b>Promo codes</b>: create a code with a description, percentage or fixed (₦) discount, optional minimum booking amount, a maximum discount for percentage codes, usage limit (blank means unlimited), expiry date and audience (everyone, individuals, businesses or chosen users). Edit, switch off or delete codes. <b>Assign promo</b> sends a code to chosen users by push notification, email, or both.</li><li><b>Milestone policies</b>: the welcome promo every new individual customer gets as soon as they register (10% for 14 days unless you change it), and the rewards given automatically when a customer completes 1, 5, 10 and 20 bookings. The log shows every promo the system issued.</li><li><b>User milestone tracker</b>: how close each customer is to their next milestone, so you can send a code to people who are nearly there.</li></ul></article>
+    <article id="admin-demographics"><span class="tag">Demographics</span><h3>Demographics</h3><p>Where trips start, stop and end: top pickup locations, top stops along the way, top drop-off locations, the customers who add the most stops, and a leaderboard of drivers by stops.</p></article>
+    <article id="admin-support"><span class="tag">Support</span><h3>Support</h3><p>Tickets from both apps, with counts of open, in progress and resolved today, and the average response time. Filter by status (Open, In Progress, Resolved, Closed) and category (Payment, Driver, Trip, Account, Other). Open a ticket to read it and type a reply; the person sees it in their app.</p></article>
+    <article id="admin-settings" class="wide"><span class="tag">Settings</span><h3>Settings</h3><p>Changes apply as soon as you press <b>Save</b>, and only to new bookings.</p>
+      <div class="scroll"><table class="stack"><thead><tr><th>Section</th><th>What it controls</th></tr></thead><tbody>
+        <tr><td>General</td><td>Platform name, currency and time zone (West Africa Time).</td></tr>
+        <tr><td>Trip &amp; Pricing</td><td>3, 6 and 10 hour rates; the multi-day daily rate within Rivers State; the 1, 2 and 3 hour extension prices; the airport upgrade discount; the price of a custom extra.</td></tr>
+        <tr><td>Airport Service Pricing</td><td>Airport pickup, airport drop-off and airport round trip.</td></tr>
+        <tr><td>Fuel Allocation</td><td>Fuel price per litre; the daily litre allowance for multi-day hires; one-way litres from Port Harcourt to each LGA and to each state; fixed fuel amounts used when no litres are set.</td></tr>
+        <tr><td>Airport Upgrade Pricing</td><td>What a customer pays to turn a 3, 6 or 10 hour ride into each airport service.</td></tr>
+        <tr><td>Service Areas</td><td>Block a whole state or single LGAs, with an optional reason. Customers see blocked places greyed out and can't book them. Rivers State, Port Harcourt and Obio/Akpor can't be blocked. Unblocking reopens a place straight away with its old prices.</td></tr>
+        <tr><td>Multi-day Interstate Rates</td><td>The daily price for each destination state. Add, edit or remove states.</td></tr>
+        <tr><td>Ride Add-ons</td><td>Extras customers can add, and their prices.</td></tr>
+        <tr><td>Individual &amp; Business Controls</td><td><b>New Business Registrations</b>: off stops new business accounts, at sign-up or when an individual adds business details. Existing businesses and their staff keep working. <b>Require Email Verification</b>: off lets customers sign in and book before confirming their email; drivers must always verify. Both save as soon as you flip them.</td></tr>
+        <tr><td>Notifications</td><td>Alerts for new bookings, payments, support tickets and new drivers.</td></tr>
+        <tr><td>Security</td><td>Link to your own password and two-step settings, the dashboard tour, and the session timeout.</td></tr>
+      </tbody></table></div></article>
+    <article id="admin-team" class="wide"><span class="tag">Admin Team</span><h3>Admin Team</h3><p>Who can use this dashboard and what each person can open. Only roles that include <b>Admin team</b> (Super Admin, or a custom role with it) see this page.</p><div class="scroll"><table class="stack"><thead><tr><th>Role</th><th>Can open</th></tr></thead><tbody>
+        <tr><td>Super Admin</td><td>Everything, including Admin Team and Settings.</td></tr>
+        <tr><td>Operations</td><td>Dashboard, Bookings, Drivers, Live Trips, Users, Support, Demographics.</td></tr>
+        <tr><td>Finance</td><td>Dashboard, Bookings, Payment and refunds, Promotions, Demographics.</td></tr>
+        <tr><td>Support</td><td>Dashboard, Bookings, Live Trips, Users, Support.</td></tr>
+        <tr><td>Custom</td><td>Exactly the areas you tick.</td></tr>
+      </tbody></table></div>
+      <ul><li><b>Invite admin</b>: name, email, role, and whether two-step verification is required (on by default). They get an email with an 8-character code that works once and expires after 7 days. The code is also shown to you once, in case the email doesn't arrive. The email can't already be a customer or driver account.</li><li><b>Open invitations</b>: <b>Send new code</b> (the old one stops working) or <b>Cancel</b>.</li><li><b>Change role and access</b>: applies within seconds, without the person signing out.</li><li><b>Reset two-step verification</b>: for an admin who lost their phone and recovery codes. They set it up again at their next sign-in if it's required.</li><li><b>Remove access</b>: they're signed out within seconds. <b>Restore access</b> undoes it.</li></ul><p class="note">Nobody can change their own access, and at least one active admin must always be able to manage admins, so the team can't be locked out. Admins whose role requires two-step can't turn it off.</p></article>
+    <article id="admin-account"><span class="tag">My Account</span><h3>My Account</h3><p>Your name, phone and photo; your email (a code is sent to confirm a change); your password; two-step verification by authenticator app or email code; how often this browser asks for a code; new recovery codes; and the list of browsers that are remembered.</p></article>
+  </div>
+</div></section>
+
+<section class="part band" id="customer"><div class="wrap">
+  <h2>Customer app</h2>
+  <p class="intro">What customers see, so you can guide them on the phone. The app has five tabs: Home, Bookings, Schedule (the gold car button), Trip and Account.</p>
+  <div class="grid">
+    <article id="cust-signup"><span class="tag">Signing up</span><h3>Creating an account</h3><p>New customers choose <b>Individual Account</b> or <b>Business Account</b>. Both enter their name, email, phone and a password, then type the 6-digit code sent to their email. Businesses also add company details and a logo. Customers can also sign up with Google or Apple.</p><p>Every new individual customer gets the welcome promo automatically.</p></article>
+    <article id="cust-signin"><span class="tag">Signing in</span><h3>Signing in</h3><ul><li>Email and password, Google or Apple.</li><li><b>Face ID or fingerprint</b>, once turned on in Account → Security. The sign-in screen remembers the last account; other saved accounts open from a button at the bottom.</li><li>If two-step verification is on, the app asks for a code from an authenticator app or email. A new phone is always asked.</li><li><b>Forgot password</b> sends a reset code by email.</li></ul></article>
+    <article id="cust-schedule" class="wide"><span class="tag">Booking a trip</span><h3>Scheduling a trip</h3><ol class="steps">
+      <li><b>Who is this trip for?</b> Only for staff of a business: a Company Trip (billed to the company) or a Personal Trip (the company never sees it).</li>
+      <li><b>Choose a package</b>: 3, 6 or 10 Hours; Multi-day; or Airport (pickup, drop-off or round trip).</li>
+      <li><b>Multi-day only</b>: choose Intra-State (inside Rivers State) or Inter-State, the number of days, and One-way or Round trip. For inter-state trips, choose the destination state and LGA. One-way multi-day trips must include fuel.</li>
+      <li><b>Date and time</b>: at least 2 hours from now, between 7:00 AM and 10:00 PM. A trip of fixed hours must end by 10:00 PM.</li>
+      <li><b>Pickup and drop-off</b>: a typed address plus the LGA. Blocked places show greyed out with the reason.</li>
+      <li><b>Extras</b>: prepaid fuel, a custom extra described in words, and a promo code.</li>
+      <li><b>Price breakdown</b>: every charge on its own line, then the total.</li>
+      <li><b>Pay</b> through Paystack by card or bank transfer. When payment succeeds the booking is confirmed and waits for a driver. If payment isn't finished within 30 minutes, the booking is removed.</li></ol></article>
+    <article id="cust-trip"><span class="tag">Trip tab</span><h3>During a trip</h3><p>The Trip tab shows the active trip: addresses, status, time used and time left, and the driver's name, car and plate once a driver accepts. From here the customer can:</p><ul><li><b>Call</b> or <b>Message</b> the driver.</li><li><b>Extend Trip</b> by 1, 2 or 3 hours and pay for it. Not past 10:00 PM.</li><li><b>Upgrade to Airport Ride</b> (3, 6 or 10 hour rides, once per trip).</li><li><b>Cancel Booking</b>, with a reason and an optional refund request, any time before the trip starts.</li></ul></article>
+    <article id="cust-bookings"><span class="tag">Bookings tab</span><h3>Bookings and receipts</h3><p>Trips sorted into Ongoing, Upcoming, Cancelled and Completed, with search. Each trip opens its details and receipt. After a completed trip the customer is asked to rate the driver and the app.</p></article>
+    <article id="cust-business" class="wide"><span class="tag">Business accounts</span><h3>Business features</h3><p>Found under <b>Account → Business</b>. What a person can see depends on their role.</p>
+      <div class="scroll"><table class="stack"><thead><tr><th>Role</th><th>Can do</th></tr></thead><tbody>
+        <tr><td>Owner</td><td>Created the business account. Everything an Admin can do.</td></tr>
+        <tr><td>Admin</td><td>Invite and remove staff, set spending limits, and see all company schedules, reports, usage and invoices.</td></tr>
+        <tr><td>Manager</td><td>See their own department's schedules, reports, usage and invoices.</td></tr>
+        <tr><td>Staff</td><td>Schedule rides, and see their own schedules and invoices.</td></tr>
+      </tbody></table></div>
+      <ul><li><b>Team &amp; Delegates</b>: invite staff by name, work email, role, department and an optional monthly spending limit. Staff get an email with download links and an 8-character code that expires after 7 days. Codes can be resent.</li><li><b>Company Schedules</b>: every company trip and its timeline.</li><li><b>Reports</b>: paid schedules by staff, department, driver and fuel, exported as PDF.</li><li><b>Invoices</b>: per trip and monthly statements.</li><li><b>Monthly Usage</b>: total spend, completed trips, fuel spend and litres, by department and by person, against each limit.</li><li><b>Join a Company</b>: staff enter the invite code, signed in with the same email it was sent to. <b>Leave Company</b> undoes it.</li><li><b>Switch to Individual Mode</b> and back: a business owner can book personal trips that stay out of company reports.</li><li><b>Add Business Details</b>: an individual turns their account into a business account.</li></ul></article>
+    <article id="cust-account"><span class="tag">Account tab</span><h3>Account settings</h3><ul><li>Edit name and phone; change email (code to the new address); change password.</li><li><b>Security</b>: Face ID or fingerprint, two-step verification, recovery codes, and trusted phones.</li><li>Notification choices, dark mode, refer a friend.</li><li>Help Center, FAQs, Contact Support, Report an Issue, and support tickets.</li><li>Legal: terms, privacy, cancellation and refund policy, and more.</li><li><b>Danger Zone</b>: Deactivate Account (temporary) or Delete Account (permanent; asks for the password).</li></ul></article>
+  </div>
+</div></section>
+
+<section class="part band" id="driver"><div class="wrap">
+  <h2>Driver app</h2>
+  <p class="intro">What drivers see. The app has four tabs: Home, Active Trip, History and Account.</p>
+  <div class="grid">
+    <article id="drv-join"><span class="tag">Joining</span><h3>Registering as a driver</h3><ol><li>The driver registers with name, email, phone and password, then enters the email code.</li><li><b>One last step</b>: upload a photo of the driver's licence (JPG or PNG, up to 5 MB) and type the licence number.</li><li>An admin approves the licence in Drivers Management. Until then the driver can't accept rides.</li><li>The driver adds vehicle details (type, brand and model, plate, colour) and working hours under Account.</li></ol></article>
+    <article id="drv-rides"><span class="tag">Home</span><h3>Getting rides</h3><p>The driver switches <b>Availability</b> on to go online. Paid bookings that need a driver appear under <b>Ride Request</b>, with the ride ID, type, pickup, drop-off, add-ons, fare, notes and date. The driver taps <b>Accept Ride</b> or <b>Reject Ride</b>. The first driver to accept gets the trip.</p><p>A driver can only have one active trip at a time. Home also shows trips this week, total hours, rating and acceptance rate.</p></article>
+    <article id="drv-trip"><span class="tag">Active Trip</span><h3>Running a trip</h3><ol><li><b>Arrive at Pickup</b> when at the address.</li><li><b>Start Trip</b> when the passenger is on board.</li><li>Add stops along the way by typing the address.</li><li><b>End Trip</b> at the end. The trip moves to History.</li></ol><p>The chat and call buttons reach the passenger. The screen also shows the passenger, service type, schedule, add-ons, fare and notes.</p></article>
+    <article id="drv-account"><span class="tag">Account</span><h3>History and account</h3><ul><li><b>History</b>: completed and cancelled trips.</li><li>Profile, email and password; Face ID or fingerprint and two-step verification.</li><li>Vehicle information, licence details, online status and working hours.</li><li>Language, dark mode, support, the Driver Code of Conduct and other legal pages.</li><li>Deactivate or delete the account.</li></ul></article>
+  </div>
+</div></section>
+
+<section class="part band" id="rules"><div class="wrap">
+  <h2>Rules and timings</h2>
+  <p class="intro">What the system does on its own. When a customer or driver says "the app won't let me", the reason is usually one of these.</p>
+  <div class="grid"><article class="wide">
+    <div class="scroll"><table class="stack"><thead><tr><th>Area</th><th>Rule</th></tr></thead><tbody>
+      <tr><td>Booking time</td><td>Pickup at least 2 hours from now, between 7:00 AM and 10:00 PM. A 3, 6 or 10 hour ride must also end by 10:00 PM.</td></tr>
+      <tr><td>Unpaid bookings</td><td>Removed automatically 30 minutes after they're created if not paid.</td></tr>
+      <tr><td>Where you can go</td><td>Anywhere in Rivers State has no location charge. Other states add that state's daily rate. Blocked states and LGAs can't be booked.</td></tr>
+      <tr><td>Multi-day prices</td><td>Inside Rivers: the multi-day daily rate × days. Inter-state: the destination's daily rate × days, in place of the multi-day rate.</td></tr>
+      <tr><td>No driver yet</td><td>Every admin gets an alert 60 minutes and again 30 minutes before the start time.</td></tr>
+      <tr><td>Reminders</td><td>The driver and customer are reminded 30 minutes before the start.</td></tr>
+      <tr><td>Late start</td><td>Admins get an alert when an accepted trip hasn't started 15 minutes after its start time.</td></tr>
+      <tr><td>One trip per driver</td><td>A driver with a trip that's accepted, arrived or in progress can't accept another.</td></tr>
+      <tr><td>Extensions</td><td>1, 2 or 3 hours, paid in the app, while the trip is in progress. Not past 10:00 PM. Paid extensions move the trip's end and its reminders.</td></tr>
+      <tr><td>Airport upgrade</td><td>Only 3, 6 or 10 hour rides, once, while accepted, arrived or in progress. Fuel already paid doesn't carry over to the upgrade.</td></tr>
+      <tr><td>Cancelling</td><td>Customers can cancel until the trip starts, with a reason and an optional refund request. Admins can cancel anything not yet completed.</td></tr>
+      <tr><td>Payments</td><td>Taken by Paystack in naira. A booking is only marked paid when Paystack confirms the full amount.</td></tr>
+      <tr><td>Promos</td><td>Welcome promo for new individual customers (10% for 14 days by default). Milestone rewards at 1, 5, 10 and 20 completed bookings, each once per customer.</td></tr>
+      <tr><td>Staff invites</td><td>8-character code by email, valid for 7 days.</td></tr>
+      <tr><td>Email codes</td><td>Valid for 10 minutes, with 30 seconds before a new one can be sent. 5 wrong tries lock that sign-in for 15 minutes.</td></tr>
+      <tr><td>Chat</td><td>Messages up to 2,000 characters, only between the passenger and driver of a trip.</td></tr>
+    </tbody></table></div>
+  </article></div>
+</div></section>
+
+<section class="part band" id="faq"><div class="wrap">
+  <h2>Questions</h2>
+  <p class="intro">Common questions from the team, customers and drivers. Use the search box above to find one fast.</p>
+  <div class="grid">
+    <article id="faq-nodriver"><span class="tag">Bookings</span><h3>No driver has accepted a trip. What do I do?</h3><ol><li>Open <b>Drivers Management</b> and filter to <b>Online</b>.</li><li>Call a suitable driver to check they can take it.</li><li>Press <b>View</b> on that driver, then <b>Assign to a Ride</b>, and choose the booking.</li></ol><p>If nobody can take it, call the customer and agree a new time or cancel it with a refund.</p></article>
+    <article id="faq-refund"><span class="tag">Payments</span><h3>How do I refund a customer?</h3><ol><li>If the booking isn't cancelled yet, cancel it in <b>Booking Management</b>. A paid booking you cancel goes into the refund queue.</li><li>Open <b>Payment</b>. Under <b>Refund requests</b>, press <b>Resolve</b> on the booking.</li><li>Choose <b>Refund through Paystack now</b>, then <b>Refund now</b>.</li></ol><p>The customer is notified. If Paystack refuses (for example, not enough balance), nothing changes and you see Paystack's reason. A refund request also appears on the <b>Dashboard</b> as a yellow banner until it's resolved.</p></article>
+    <article><span class="tag">Payments</span><h3>A customer paid but the booking says unpaid</h3><p>Paystack may not have confirmed the payment yet. Look up the payment in Paystack. If it failed, nothing was charged and the customer can pay again. If it succeeded for the full amount but the booking still shows unpaid, or the booking has been removed (after 30 minutes), refund the payment in Paystack and ask the customer to book again. Tell the technical contact, with the booking ID.</p></article>
+    <article><span class="tag">Bookings</span><h3>A customer can't choose a time</h3><p>Pickup must be at least 2 hours away and between 7:00 AM and 10:00 PM, and a fixed-hour ride must end by 10:00 PM. For a 10 hour ride, the latest start is 12:00 noon.</p></article>
+    <article><span class="tag">Service areas</span><h3>A customer says a place is greyed out</h3><p>That state or LGA is blocked in <b>Settings → Service Areas</b>. The customer sees the reason when they tap it. Unblock it there to reopen it straight away.</p></article>
+    <article><span class="tag">Service areas</span><h3>How do I stop trips to a state for a while?</h3><p>In <b>Settings → Service Areas</b>, search for the state, press <b>Block</b> and add a reason, such as "Temporarily suspended for safety reasons". You can also block single LGAs. Bookings already paid aren't cancelled; check them in Booking Management.</p></article>
+    <article><span class="tag">Prices</span><h3>How do I change a price?</h3><p>Go to <b>Settings</b>, change the amount and press <b>Save</b>. New bookings use it straight away. Bookings already paid keep the price the customer paid.</p></article>
+    <article><span class="tag">Prices</span><h3>How is fuel charged?</h3><p>Fuel is worked out from litres × the fuel price per litre in Settings. Multi-day hires get a daily litre allowance. One-way trips use the litres set from Port Harcourt to the LGA or state. When no litres are set, the fixed fuel amounts are used. Otherwise, customers are responsible for fuel during the trip.</p></article>
+    <article><span class="tag">Drivers</span><h3>A new driver can't accept rides</h3><p>Their licence is probably still pending. Approve it in <b>Drivers Management</b>. They also need to be online, and can't already have an active trip.</p></article>
+    <article><span class="tag">Drivers</span><h3>A driver isn't seeing ride requests</h3><p>Check that their licence is approved, they're switched online, and they have no unfinished trip. Requests only show paid bookings that are awaiting a driver. If they still see nothing, ask them to close and reopen the app.</p></article>
+    <article><span class="tag">Drivers</span><h3>A driver forgot to end a trip</h3><p>The trip stays in progress and the driver can't take another. Call the driver and ask them to open Active Trip and tap <b>End Trip</b>.</p></article>
+    <article><span class="tag">Drivers</span><h3>How do I remove a driver?</h3><p><b>Deactivate</b> stops them signing in and can be undone. <b>Delete</b> is permanent. Make sure they have no upcoming accepted trips first; reassign those trips.</p></article>
+    <article><span class="tag">Accounts</span><h3>A customer can't sign in</h3><ul><li>Wrong password: use <b>Forgot password</b> on the sign-in screen.</li><li>Locked after 5 wrong codes: wait 15 minutes.</li><li>Lost their authenticator app: use a recovery code.</li><li>Account deactivated: reactivate it in <b>Users Management</b> if appropriate.</li></ul></article>
+    <article><span class="tag">Accounts</span><h3>The verification email never arrived</h3><p>Ask the person to check spam and wait a minute before sending another code (there's a 30-second wait between codes). Codes are valid for 10 minutes.</p></article>
+    <article><span class="tag">Accounts</span><h3>A customer wants their account deleted</h3><p>They can do it themselves: <b>Account → Danger Zone → Delete Account</b>, with their password. You can also do it in <b>Users Management → Delete Account</b>. Deletion can't be undone.</p></article>
+    <article><span class="tag">Business</span><h3>A staff member's invite code doesn't work</h3><p>The code expires after 7 days, and staff must be signed in with the same email the invite went to. The company admin can press <b>Resend code</b> in Team &amp; Delegates.</p></article>
+    <article><span class="tag">Business</span><h3>Can a company see its staff's personal trips?</h3><p>No. Only Company Trips appear in company schedules, reports, invoices, usage and limits. Personal Trips stay private.</p></article>
+    <article><span class="tag">Business</span><h3>A staff member hit their spending limit</h3><p>Limits are set by the company's owner or admins in <b>Team &amp; Delegates</b>, not by 22 Logistics. The staff member can still book a Personal Trip and pay for it themselves.</p></article>
+    <article><span class="tag">Promos</span><h3>A promo code says invalid or expired</h3><p>Open <b>Promotions → Promo codes</b> and check that the code is active, not past its expiry date or usage limit, meant for that customer type, and that the booking meets the minimum amount.</p></article>
+    <article><span class="tag">Promos</span><h3>How do I give one customer a discount?</h3><p>In <b>Promotions</b>, press <b>Assign promo</b>, choose or create a code, pick the customer, and choose push notification, email, or both.</p></article>
+    <article><span class="tag">Trips</span><h3>A customer wants more time during a trip</h3><p>They tap <b>Extend Trip</b> on the Trip tab and pay for 1, 2 or 3 more hours. It isn't possible past 10:00 PM.</p></article>
+    <article><span class="tag">Trips</span><h3>Where is the car right now?</h3><p>The apps don't track location. Check the status in <b>Live Trips</b> and call the driver from the trip panel.</p></article>
+    <article><span class="tag">Trips</span><h3>A call between customer and driver won't connect</h3><p>Calls need mobile data or Wi-Fi on both phones, plus microphone permission. Ask them to try again or use a normal phone call; the driver's number is on the trip.</p></article>
+    <article><span class="tag">Admin</span><h3>How do I add another admin?</h3><p>Open <b>Admin Team</b>, press <b>Invite admin</b>, and choose their role. Leave <b>Require two-step verification</b> on. They follow the email: <b>I have an invitation</b> on the sign-in page, then email, code and a new password. Use a work email that isn't already a customer or driver account.</p></article><article><span class="tag">Admin</span><h3>An admin says a page is missing</h3><p>Their role doesn't include it. Someone who manages the team can change it in <b>Admin Team → Change role and access</b>; it applies within seconds.</p></article>
+    <article><span class="tag">Admin</span><h3>I lost my authenticator app</h3><p>Sign in with one of your recovery codes, then set up the authenticator again in <b>My Account</b>. If you have no codes, an admin who manages the team resets it in <b>Admin Team → Reset two-step verification</b>.</p></article>
+  </div>
+</div></section>
+
+<section class="part band" id="limits"><div class="wrap">
+  <h2>Known limits</h2>
+  <p class="intro">Things that don't work yet, so nobody wastes time on them. Report anything else that looks wrong to the technical contact.</p>
+  <div class="grid">
+    <article><h3>Refunds are for the booking payment only</h3><p><b>Refund through Paystack now</b> returns the original booking payment. Extensions and airport upgrades were separate payments: refund those in the Paystack dashboard.</p></article>
+    <article><h3>Email verification after sign-up</h3><p>With <b>Require Email Verification</b> off, the apps still show the code screen right after sign-up. Customers can go back and sign in without it.</p></article>
+    <article><h3>No live car location</h3><p>The apps don't use GPS. Trip status and phone calls are the way to follow a trip.</p></article>
+  </div>
+</div></section>
+
+<section class="part band" id="glossary"><div class="wrap">
+  <h2>Glossary</h2>
+  <div class="grid"><article class="wide"><div class="scroll"><table class="stack"><thead><tr><th>Word</th><th>Meaning</th></tr></thead><tbody>
+    <tr><td>Booking ID / Tracking ID</td><td>The reference for a trip, shown in both apps and the dashboard.</td></tr>
+    <tr><td>Package</td><td>The kind of trip: 3, 6 or 10 Hours, Multi-day, or Airport.</td></tr>
+    <tr><td>Intra-State / Inter-State</td><td>A multi-day trip inside Rivers State, or to another state.</td></tr>
+    <tr><td>LGA</td><td>Local Government Area. Pickups and drop-offs are chosen by LGA.</td></tr>
+    <tr><td>Add-on / Extra</td><td>Something added to a booking for a price, such as prepaid fuel.</td></tr>
+    <tr><td>Extension</td><td>Paid extra hours added during a trip.</td></tr>
+    <tr><td>Upgrade</td><td>Turning a 3, 6 or 10 hour ride into an airport ride.</td></tr>
+    <tr><td>Company Trip / Personal Trip</td><td>A business staff member's trip billed to the company, or paid privately.</td></tr>
+    <tr><td>Delegate</td><td>A staff member invited to a business account.</td></tr>
+    <tr><td>Milestone</td><td>An automatic promo when a customer reaches 1, 5, 10 or 20 completed bookings.</td></tr>
+    <tr><td>Two-step verification</td><td>A second check at sign-in: a code from an authenticator app or email.</td></tr>
+    <tr><td>Recovery code</td><td>A one-time code to sign in when the authenticator app is lost.</td></tr>
+    <tr><td>Paystack</td><td>The payment company that takes card and transfer payments.</td></tr>
+  </tbody></table></div></article></div>
+</div></section>
+
+</main>
+
+<footer class="band"><div class="wrap">
+  <p>22Logistics handbook, December 2026. Version 1.1.0. Prices aren't listed here because they change; Settings in the admin dashboard always has the current ones.</p>
+  <p>Technical contact: +2349061152109 giftoramabo@gmail.com</p>
+</div></footer>
+
+<script>
+{
+  const q = document.getElementById('q');
+  const count = document.getElementById('count');
+  const parts = [...document.querySelectorAll('section.part')];
+  const items = [...document.querySelectorAll('main article')];
+  const tip = count.innerHTML;
+  const orig = new Map(items.map((a) => [a, a.innerHTML]));
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  const mark = (el, re) => {
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const hits = [];
+    while (walk.nextNode()) if (re.test(walk.currentNode.nodeValue)) hits.push(walk.currentNode);
+    for (const n of hits) {
+      const span = document.createElement('span');
+      span.innerHTML = n.nodeValue.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])).replace(re, '<mark>$1</mark>');
+      n.replaceWith(...span.childNodes);
+    }
+  };
+
+  const run = () => {
+    const words = q.value.trim().toLowerCase().split(/\s+/).filter((w) => w.length > 1);
+    for (const a of items) a.innerHTML = orig.get(a);
+    if (!words.length) {
+      items.forEach((a) => a.classList.remove('hide'));
+      parts.forEach((p) => p.classList.remove('hide'));
+      count.innerHTML = tip;
+      return;
+    }
+    let n = 0;
+    for (const a of items) {
+      const t = a.textContent.toLowerCase();
+      const ok = words.every((w) => t.includes(w));
+      a.classList.toggle('hide', !ok);
+      if (ok) { n++; mark(a, new RegExp('(' + words.map(esc).join('|') + ')', 'gi')); }
+    }
+    for (const p of parts) p.classList.toggle('hide', !p.querySelector('article:not(.hide)'));
+    count.textContent = n ? n + (n === 1 ? ' match' : ' matches') + '. Clear the box to see everything.' : 'Nothing matches. Try another word, such as refund, driver, price or promo.';
+  };
+
+  let timer;
+  q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 120); });
+  document.getElementById('findForm').addEventListener('submit', (e) => {
+    e.preventDefault(); run();
+    const first = document.querySelector('main article:not(.hide)');
+    if (first) first.scrollIntoView({ block: 'start' });
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === '/' && document.activeElement !== q) { e.preventDefault(); q.focus(); }
+    if (e.key === 'Escape' && document.activeElement === q) { q.value = ''; run(); }
+  });
+  document.querySelectorAll('nav a, a[href^="#"]').forEach((l) => l.addEventListener('click', () => { if (q.value) { q.value = ''; run(); } }));
+}
+</script>
+</body>
+</html>

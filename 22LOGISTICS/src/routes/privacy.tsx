@@ -29,8 +29,7 @@ export const Route = createFileRoute("/privacy")({
             "Pickup locations, destinations, scheduled stops, and ride preferences.",
             "Business account information, including company name and authorized delegates.",
             "Payment-related information processed through approved third-party payment providers.",
-            "Device information, IP address, operating system, and app usage analytics.",
-            "GPS location data while using our services where permission has been granted.",
+            "Device information, IP address, and operating system.",
             "Customer support communications and feedback.",
           ],
         },
@@ -48,7 +47,7 @@ export const Route = createFileRoute("/privacy")({
           ],
         },
         {
-          heading: "4. Location Information",
+          heading: "4. Pickup and Drop-off Addresses",
           bullets: [
             "Determine pickup and destination points.",
             "Support driver navigation.",
@@ -97,9 +96,9 @@ export const Route = createFileRoute("/privacy")({
           ],
         },
         {
-          heading: "10. Cookies and Analytics",
+          heading: "10. Cookies",
           paragraphs: [
-            "Our website may use cookies and similar technologies to improve functionality, understand usage patterns, and enhance performance.",
+            "Our website may use cookies and similar technologies to work properly and improve performance.",
           ],
         },
         {

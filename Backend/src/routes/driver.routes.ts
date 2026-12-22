@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { authenticate, authorize } from '../middlewares/auth.middleware';
+import { authenticate, authorize, requirePermission } from '../middlewares/auth.middleware';
 import { upload } from '../lib/upload';
 import {
   registerDriver,
@@ -44,8 +44,8 @@ router.post('/trips/stops', authorize(['DRIVER']),  addStop);
 router.get('/trips/:bookingId/stops', authorize(['DRIVER']), getTripStops);
 
 // Admin only
-router.post('/admin/verify-license', authorize(['ADMIN']), verifyDriverLicense);
-router.post('/admin/assign', authorize(['ADMIN']), assignDriverToBooking);
-router.get('/admin/available', authorize(['ADMIN']), getAvailableDrivers);
+router.post('/admin/verify-license', authorize(['ADMIN']), requirePermission('drivers'), verifyDriverLicense);
+router.post('/admin/assign', authorize(['ADMIN']), requirePermission('drivers', 'bookings'), assignDriverToBooking);
+router.get('/admin/available', authorize(['ADMIN']), requirePermission('drivers', 'bookings'), getAvailableDrivers);
 
 export default router;

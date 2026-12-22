@@ -32,6 +32,7 @@ import {
   getPublicAddOns,
   getAdminAddOns,
   createAddOn,
+  resolveRefund,
 } from "../controllers/admin.controller";
 import {
   verifyDriverLicense,
@@ -44,8 +45,12 @@ import {
   markTourSeen,
   requestAdminEmailChange,
 } from "../controllers/adminAccount.controller";
-import { authenticate, authorize } from "../middlewares/auth.middleware";
-import { loginLimiter, securitySendLimiter, verifyCodeLimiter } from "../middlewares/rateLimiter";
+import {
+  acceptAdminInvite, checkAdminInvite, getAdminMe, inviteAdmin, listTeam, resendAdminInvite, resetAdminTwoFactor,
+  revokeAdminInvite, setAdminActive, setupEmailConfirm, setupEmailSend, setupTotpConfirm, setupTotpStart, updateAdminAccess,
+} from "../controllers/adminTeam.controller";
+import { authenticate, authorize, requireActiveAdmin, requirePermission as can } from "../middlewares/auth.middleware";
+import { loginLimiter, securityCodeLimiter, securitySendLimiter, verifyCodeLimiter } from "../middlewares/rateLimiter";
 import { getStopDemographics } from "../controllers/stops.controller";
 
 const router = Router();
@@ -57,63 +62,82 @@ router.get("/public/addons", getPublicAddOns);
 router.get("/public/interstate-rates", getPublicInterstateRates);
 router.get("/public/service-areas", getPublicServiceAreas);
 
-// All routes below require admin JWT
-router.use(authenticate, authorize(["ADMIN"]));
+// Accepting an invitation, and the two-step setup a new admin may be required
+// to finish (proved by a setup token instead of a session).
+router.post("/invites/check", verifyCodeLimiter, checkAdminInvite);
+router.post("/invites/accept", verifyCodeLimiter, acceptAdminInvite);
+router.post("/2fa-setup/totp/start", securityCodeLimiter, setupTotpStart);
+router.post("/2fa-setup/totp/confirm", securityCodeLimiter, setupTotpConfirm);
+router.post("/2fa-setup/email/send", securitySendLimiter, setupEmailSend);
+router.post("/2fa-setup/email/confirm", securityCodeLimiter, setupEmailConfirm);
+
+// All routes below require an active admin; each area also needs its permission
+// (lib/adminAccess.ts).
+router.use(authenticate, authorize(["ADMIN"]), requireActiveAdmin);
 
 // Own account
+router.get("/me", getAdminMe);
 router.get("/tour", getTourSeen);
 router.post("/tour", markTourSeen);
 router.post("/account/email", securitySendLimiter, requestAdminEmailChange);
 router.post("/account/email/confirm", verifyCodeLimiter, confirmAdminEmailChange);
 
-// Dashboard
-router.get("/dashboard", getDashboardStats);
-router.get("/audit-log", getAuditLog);
-router.get("/charts", getChartData);
+// Dashboard (Payment uses the same totals)
+router.get("/dashboard", can("dashboard", "payments"), getDashboardStats);
+router.get("/charts", can("dashboard", "payments"), getChartData);
+router.get("/audit-log", can("admins"), getAuditLog);
 
-// Users
-router.get("/users", getAllUsers);
-router.get("/users/:id", getUserById);
-router.patch("/users/:id/role", updateUserRole);
-router.patch("/users/:id/status", setUserActiveStatus);
-router.delete("/users/:id", adminDeleteUser);
+// Users (Promotions picks users; bookings and support open a user's details)
+router.get("/users", can("users", "promotions"), getAllUsers);
+router.get("/users/:id", can("users", "bookings", "support", "promotions"), getUserById);
+router.patch("/users/:id/role", can("users"), updateUserRole);
+router.patch("/users/:id/status", can("users"), setUserActiveStatus);
+router.delete("/users/:id", can("users"), adminDeleteUser);
 
-// Bookings
-router.get("/bookings", getAllBookings);
-router.patch("/bookings/:id/cancel", adminCancelBooking);
+// Bookings (also read by Payment, Drivers and Live Trips)
+router.get("/bookings", can("bookings", "payments", "drivers", "live_trips"), getAllBookings);
+router.patch("/bookings/:id/cancel", can("bookings"), adminCancelBooking);
+router.post("/bookings/:id/refund", can("payments"), resolveRefund);
 
 // Drivers
-router.get("/drivers", getAllDrivers);
-router.post("/drivers/verify-license", verifyDriverLicense);
-router.post("/drivers/assign", assignDriverToBooking);
-router.get("/drivers/available", getAvailableDrivers);
+router.get("/drivers", can("drivers"), getAllDrivers);
+router.post("/drivers/verify-license", can("drivers"), verifyDriverLicense);
+router.post("/drivers/assign", can("drivers", "bookings"), assignDriverToBooking);
+router.get("/drivers/available", can("drivers", "bookings"), getAvailableDrivers);
 
 // Settings / Pricing
-router.get("/settings", getSettings);
-router.patch("/settings", updateSettings);
-router.get("/interstate-rates", getPublicInterstateRates);
-router.put("/interstate-rates", upsertInterstateRateHandler);
-router.delete("/interstate-rates/:state", deleteInterstateRateHandler);
-router.put("/service-areas", setServiceAreaHandler);
+router.get("/settings", can("settings"), getSettings);
+router.patch("/settings", can("settings"), updateSettings);
+router.get("/interstate-rates", can("settings"), getPublicInterstateRates);
+router.put("/interstate-rates", can("settings"), upsertInterstateRateHandler);
+router.delete("/interstate-rates/:state", can("settings"), deleteInterstateRateHandler);
+router.put("/service-areas", can("settings"), setServiceAreaHandler);
 
 // Promos
-router.post("/promos", createPromo);
-router.get("/promos", getAllPromos);
-router.post("/promos/assign", assignPromoToUsers);
-router.patch("/promos/:id/toggle", togglePromo);
-router.patch("/promos/:id", updatePromo);
-router.delete("/promos/:id", deletePromo);
+router.post("/promos/validate", can("promotions"), validatePromoCode);
+router.post("/promos", can("promotions"), createPromo);
+router.get("/promos", can("promotions"), getAllPromos);
+router.post("/promos/assign", can("promotions"), assignPromoToUsers);
+router.patch("/promos/:id/toggle", can("promotions"), togglePromo);
+router.patch("/promos/:id", can("promotions"), updatePromo);
+router.delete("/promos/:id", can("promotions"), deletePromo);
 
 // Add Ons
-router.get("/addons", getAdminAddOns);
-router.post("/addons", createAddOn);
-router.patch("/addons/:id", updateAddOn);
-router.delete("/addons/:id", deleteAddOn);
-
-// Promo validation (also usable by authenticated users at checkout)
-router.post("/promos/validate", authenticate, validatePromoCode);
+router.get("/addons", can("settings"), getAdminAddOns);
+router.post("/addons", can("settings"), createAddOn);
+router.patch("/addons/:id", can("settings"), updateAddOn);
+router.delete("/addons/:id", can("settings"), deleteAddOn);
 
 // Trip Demographics
-router.get("/trips/demographics", getStopDemographics);
+router.get("/trips/demographics", can("demographics"), getStopDemographics);
+
+// Admin team
+router.get("/team", can("admins"), listTeam);
+router.post("/team/invites", can("admins"), securitySendLimiter, inviteAdmin);
+router.post("/team/invites/:id/resend", can("admins"), securitySendLimiter, resendAdminInvite);
+router.delete("/team/invites/:id", can("admins"), revokeAdminInvite);
+router.patch("/team/:userId", can("admins"), updateAdminAccess);
+router.patch("/team/:userId/status", can("admins"), setAdminActive);
+router.post("/team/:userId/reset-2fa", can("admins"), resetAdminTwoFactor);
 
 export default router;

@@ -675,7 +675,7 @@ const handleReferFriend = async () => {
   const firstName = user?.name?.trim().split(" ")[0] || "A friend";
   await Share.share({
     title: "Join me on 22 Logistics",
-    message: `Hello, ${firstName} is inviting you to try 22 Logistics for reliable scheduled rides. Download the app here: https://play.google.com/store/apps/details?id=com.vendoramarketplace.logistics`,
+    message: `Hello, ${firstName} is inviting you to try 22 Logistics for reliable scheduled rides. Download the app:\n\niPhone: https://apps.apple.com/app/22logistics/id6849325346\nAndroid: https://play.google.com/store/apps/details?id=com.vendoramarketplace.logistics`,
   });
 };
 

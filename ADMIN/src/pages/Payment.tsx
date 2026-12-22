@@ -7,6 +7,7 @@ import { useBookings, useBookingStats } from "@/hooks/useAdminData";
 import { useState } from "react";
 import { DateRangeFilter } from "@/components/dashboard/DateRangeFilter";
 import { exportCSV } from "@/lib/export";
+import { RefundsPanel } from "@/components/dashboard/RefundsPanel";
 import { serviceSummary } from "@/lib/tripLabels";
 
 const fmt = (n: number) =>
@@ -189,6 +190,8 @@ const Payment = () => {
         </div>
       </div>
 
+      <RefundsPanel />
+
       <div className="bg-surface rounded-xl border border-border p-5">
         <div className="flex flex-col lg:flex-row gap-3 mb-4">
           <input
@@ -210,14 +213,17 @@ const Payment = () => {
           />
           <select
             className="h-9 px-3 rounded-md border border-border bg-background text-sm"
-            onChange={(e) =>
-              setParams((p) => ({ ...p, status: e.target.value, page: "1" }))
-            }
+            onChange={(e) => {
+              const v = e.target.value;
+              const refund = v === "REFUNDED" ? "refunded" : "";
+              setParams((p) => ({ ...p, status: refund ? "" : v, refund, page: "1" }));
+            }}
           >
             <option value="">All Status</option>
             <option value="AWAITING_DRIVER">Paid</option>
             <option value="COMPLETED">Completed</option>
             <option value="CANCELLED">Cancelled</option>
+            <option value="REFUNDED">Refunded</option>
           </select>
         </div>
 

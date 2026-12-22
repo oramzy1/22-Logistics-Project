@@ -1,4 +1,5 @@
 import { Role } from "@prisma/client";
+import { BUSINESS_PAUSED_MESSAGE, getSwitch, VERIFY_FIRST_MESSAGE } from "../lib/appSwitches";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { generateCode } from "../lib/ids";
@@ -35,6 +36,8 @@ export const register = async (
     const userRole: Role = toSelfSignupRole(role, "INDIVIDUAL");
 
     if (userRole === "BUSINESS") {
+      if (!(await getSwitch("allow_business_registration")))
+        return res.status(403).json({ code: "BUSINESS_PAUSED", message: BUSINESS_PAUSED_MESSAGE });
       const {
         password,
         // Company Info
@@ -185,10 +188,9 @@ export const login = async (req: Request, res: Response) => {
       });
     }
 
-    if (!user.isVerified)
-      return res
-        .status(403)
-        .json({ message: "Please verify your email first." });
+    // Drivers always verify; customers only while Settings requires it.
+    if (!user.isVerified && (user.role === "DRIVER" || (await getSwitch("require_email_verification"))))
+      return res.status(403).json({ message: VERIFY_FIRST_MESSAGE });
 
     if (appType === "driver-app" && user.role !== "DRIVER") {
       return res.status(403).json({
@@ -596,6 +598,8 @@ export const completeBusiness = async (req: AuthRequest, res: Response) => {
     const existing = authUser.businessProfile;
     if (isBusinessProfileComplete(existing))
       return res.status(409).json({ message: "Business details are already on file. Switch to Business Mode from your account." });
+    if (!(await getSwitch("allow_business_registration")))
+      return res.status(403).json({ code: "BUSINESS_PAUSED", message: BUSINESS_PAUSED_MESSAGE });
 
     const details = {
       companyName,

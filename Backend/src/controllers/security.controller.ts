@@ -10,6 +10,7 @@ import {
   rememberDevice, SecurityError, sendEmailCode, twoFactorChallenge, VERIFY_EVERY_OPTIONS, verifyCode,
 } from "../lib/twoFactor";
 import { AuthRequest } from "../middlewares/auth.middleware";
+import { mustKeepTwoFactor } from "../lib/adminAccess";
 
 const fail = (res: Response, where: string, error: unknown) => {
   if (error instanceof SecurityError)
@@ -142,6 +143,11 @@ export const disableMethod = handle<AuthRequest>("disableMethod", async (req, re
   const userId = req.user!.id;
   const method = req.body?.method;
   if (method !== "email" && method !== "totp") throw new SecurityError("Unknown verification method");
+  if (req.user!.role === "ADMIN" && (await mustKeepTwoFactor(userId))) {
+    const left = methodsOf(await getSecurity(userId)).filter((m) => m !== method);
+    if (!left.length)
+      throw new SecurityError("Your admin role requires two-step verification. Turn on the other method first, or ask an admin who manages the team.", 403);
+  }
   await verifyCode(userId, req.body?.code);
   await prisma.userSecurity.update({
     where: { userId },
