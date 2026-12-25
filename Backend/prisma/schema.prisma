@@ -60,6 +60,8 @@ model User {
   security      UserSecurity?
   devices       TrustedDevice[]
   adminProfile  AdminProfile?
+  fleetVehicles VehicleDriver[]
+  fleetWaitlist FleetWaitlist[]
 }
 
 // What an admin may open in the dashboard. An admin with no row has full
@@ -251,6 +253,13 @@ expectedDropoffAt DateTime?
   arrivedAt     DateTime?
   startedAt     DateTime?
   completedAt   DateTime?
+
+  // Fleet: the car reserved for this trip, and when the trip is planned to end
+  // (extensions included). vehicleChosen = the customer picked this car's model.
+  vehicleId     String?
+  vehicle       Vehicle?      @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  vehicleChosen Boolean       @default(false)
+  plannedEndAt  DateTime?
 
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
@@ -536,4 +545,85 @@ enum PaymentStatus {
   UNPAID
   PAID
   REFUNDED
+}
+
+// ── Fleet ──────────────────────────────────────────────────────
+enum VehicleType {
+  SEDAN
+  SUV
+  HATCHBACK
+  MINIVAN
+  VAN
+  BUS
+  PICKUP
+  LUXURY
+}
+
+enum VehicleStatus {
+  ACTIVE
+  MAINTENANCE
+  RETIRED
+}
+
+// One car. Cars of the same brand, model, type and colour form a "fleet" in
+// the dashboard, but each has its own code so the system knows which is in use.
+model Vehicle {
+  id          String          @id @default(uuid())
+  code        String          @unique // e.g. 22L-0007
+  brand       String
+  model       String
+  type        VehicleType
+  color       String
+  year        Int?
+  seats       Int?
+  plateNumber String?         @unique
+  imageUrl    String?
+  status      VehicleStatus   @default(ACTIVE)
+  notes       String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  drivers     VehicleDriver[]
+  bookings    Booking[]
+
+  @@index([status, type, brand, model, color])
+}
+
+// Drivers who may drive a car (several drivers can share a car).
+model VehicleDriver {
+  vehicleId  String
+  vehicle    Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  driverId   String
+  driver     User     @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  assignedAt DateTime @default(now())
+
+  @@id([vehicleId, driverId])
+  @@index([driverId])
+}
+
+enum WaitlistStatus {
+  WAITING
+  NOTIFIED
+  BOOKED
+  CANCELLED
+  EXPIRED
+}
+
+// A booking request saved because no car was free. The customer is told when
+// one frees up and books it themselves; nothing is booked automatically.
+model FleetWaitlist {
+  id          String         @id @default(uuid())
+  userId      String
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status      WaitlistStatus @default(WAITING)
+  scheduledAt DateTime
+  endsAt      DateTime
+  summary     String         // e.g. "6 Hours · 25 Dec, 12:00 PM"
+  payload     Json           // the booking request, replayed when they book
+  suggestedAt DateTime?
+  notifiedAt  DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([status, scheduledAt])
+  @@index([userId])
 }

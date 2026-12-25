@@ -79,6 +79,8 @@ export type Booking = {
 };
 
 export type AdminBooking = Booking & {
+  vehicle?: { id: string; code: string; brand: string; model: string; type: VehicleType; color: string; plateNumber: string | null } | null;
+  vehicleChosen?: boolean;
   business?: { companyName: string } | null;
   member?: { name: string; role: "ADMIN" | "MANAGER" | "STAFF" } | null;
   department?: string | null;
@@ -319,7 +321,7 @@ export type AdminSocketPayloads = {
 
 // ── Admin team and roles (Backend lib/adminAccess.ts) ──
 export type Permission =
-  | "dashboard" | "bookings" | "drivers" | "live_trips" | "users" | "payments"
+  | "dashboard" | "bookings" | "drivers" | "fleet" | "live_trips" | "users" | "payments"
   | "promotions" | "demographics" | "support" | "settings" | "admins";
 export type AdminRole = "SUPER_ADMIN" | "OPERATIONS" | "FINANCE" | "SUPPORT" | "CUSTOM";
 
@@ -370,3 +372,34 @@ export type TeamData = {
 };
 
 export type RefundAction = "paystack" | "manual" | "decline";
+
+// ── Fleet (Backend controllers/fleet.controller.ts) ──
+export type VehicleType = "SEDAN" | "SUV" | "HATCHBACK" | "MINIVAN" | "VAN" | "BUS" | "PICKUP" | "LUXURY";
+export type VehicleStatus = "ACTIVE" | "MAINTENANCE" | "RETIRED";
+type TripRef = { id: string; trackingId: string | null; scheduledAt: string; status: BookingStatus; driver: { name: string } | null };
+export type FleetVehicle = {
+  id: string;
+  code: string;
+  brand: string;
+  model: string;
+  type: VehicleType;
+  color: string;
+  year: number | null;
+  seats: number | null;
+  plateNumber: string | null;
+  status: VehicleStatus;
+  notes: string | null;
+  drivers: { id: string; name: string; phone: string | null }[];
+  busyUntil: string | null;
+  current: TripRef | null;
+  next: TripRef | null;
+  upcomingTrips: number;
+};
+export type FleetConfig = { enforce: boolean; selection: boolean; bufferMinutes: number };
+export type FleetData = {
+  config: FleetConfig;
+  types: VehicleType[];
+  drivers: { id: string; name: string; phone: string | null }[];
+  vehicles: FleetVehicle[];
+  level: { freeNow: number; active: number; threshold: number };
+};

@@ -9,6 +9,7 @@ export const PERMISSIONS = [
   "dashboard",
   "bookings",
   "drivers",
+  "fleet",
   "live_trips",
   "users",
   "payments",
@@ -24,7 +25,7 @@ export const ADMIN_ROLES = ["SUPER_ADMIN", "OPERATIONS", "FINANCE", "SUPPORT", "
 
 export const ROLE_PERMISSIONS: Record<AdminRole, readonly Permission[]> = {
   SUPER_ADMIN: PERMISSIONS,
-  OPERATIONS: ["dashboard", "bookings", "drivers", "live_trips", "users", "support", "demographics"],
+  OPERATIONS: ["dashboard", "bookings", "drivers", "fleet", "live_trips", "users", "support", "demographics"],
   FINANCE: ["dashboard", "bookings", "payments", "promotions", "demographics"],
   SUPPORT: ["dashboard", "bookings", "live_trips", "users", "support"],
   CUSTOM: [],

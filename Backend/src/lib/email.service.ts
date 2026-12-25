@@ -698,3 +698,46 @@ export const sendAdminInviteEmail = async (
     `${d.inviterName} invited you to the 22Logistics admin dashboard as ${ADMIN_ROLE_TEXT[d.adminRole] ?? d.adminRole}.\n\nInvitation code: ${d.code}\n${link ? `\nAccept: ${link}\n` : ""}\nChoose "I have an invitation" on the sign-in page, enter this email and the code, then choose a password.${d.require2fa ? " You'll then set up two-step verification." : ""}\n\nThe code expires on ${expires}.`,
   );
 };
+
+const simpleEmail = (title: string, body: string) => `
+    <div style="font-family:sans-serif;max-width:480px;margin:auto;padding:32px;border:1px solid #eee;border-radius:16px">
+      ${emailHeader()}
+      <h2 style="color:#0B1B2B;margin-bottom:8px">${title}</h2>
+      ${body}
+    </div>`;
+
+/** A car freed up for a request the customer saved when none was free. */
+export const sendFleetAvailableEmail = async (email: string, name: string, summary: string) =>
+  sendEmail(
+    email,
+    "A car is now available for your trip",
+    simpleEmail(
+      `Good news, ${escapeHtml(name.split(" ")[0] || "there")}`,
+      `<p style="color:#374151;line-height:1.6">A car is now free for the trip you saved: <strong>${escapeHtml(summary)}</strong>.</p>
+       <p style="color:#374151;line-height:1.6">Open the 22Logistics app and tap <strong>Book now</strong> on your saved request under Schedule. Cars go to whoever books first, so book soon to keep it.</p>`,
+    ),
+    `A car is now free for the trip you saved: ${summary}.\n\nOpen the 22Logistics app and tap "Book now" on your saved request under Schedule. Cars go to whoever books first.`,
+  );
+
+/** Saved request ran out of time without a car freeing up. */
+export const sendFleetWaitlistExpiredEmail = async (email: string, name: string, summary: string) =>
+  sendEmail(
+    email,
+    "No car became available for your saved trip",
+    simpleEmail(
+      `Sorry, ${escapeHtml(name.split(" ")[0] || "there")}`,
+      `<p style="color:#374151;line-height:1.6">No car became free in time for <strong>${escapeHtml(summary)}</strong>, so we've closed that saved request. Nothing was charged.</p>
+       <p style="color:#374151;line-height:1.6">You can schedule another time in the app.</p>`,
+    ),
+  );
+
+export const sendAdminFleetLowEmail = async (email: string, freeNow: number, active: number, threshold: number) =>
+  sendEmail(
+    email,
+    `Fleet alert: only ${freeNow} car${freeNow === 1 ? "" : "s"} free`,
+    simpleEmail(
+      "Fleet running low",
+      `<p style="color:#374151;line-height:1.6">Only <strong>${freeNow}</strong> of ${active} active car${active === 1 ? "" : "s"} are free right now (alert level: fewer than ${threshold}). New bookings may be refused until cars come back.</p>
+       <p style="color:#374151;line-height:1.6">Check the Fleet page in the admin dashboard: cars in maintenance, cars without drivers, and trips running late.</p>`,
+    ),
+  );

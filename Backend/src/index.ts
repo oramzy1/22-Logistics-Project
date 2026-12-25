@@ -22,6 +22,7 @@ import securityRoutes from "./routes/security.routes";
 import { checkTripDelays } from "./lib/tripDelayMonitor";
 import { startKeepAlive } from "./lib/keepAlive";
 import { runReminderCheck } from "./lib/reminderSchedule";
+import { checkFleetLevel, processWaitlist } from "./lib/fleetDispatch";
 
 process.on("unhandledRejection", (reason) => {
   console.error("Unhandled promise rejection:", reason);
@@ -44,6 +45,9 @@ setInterval(safe(checkTripDelays), 60 * 1000);
 startKeepAlive(SERVER_URL);
 runReminderCheck().catch((e) => console.error("runReminderCheck failed:", e));
 setInterval(safe(runReminderCheck), 60 * 1000);
+// Fleet: tell customers when a saved trip can be booked; alert admins when few cars are free.
+setInterval(safe(processWaitlist), 5 * 60 * 1000);
+setInterval(safe(checkFleetLevel), 5 * 60 * 1000);
 app.use(cors());
 
 app.use("/api/payments", paymentRoutes);

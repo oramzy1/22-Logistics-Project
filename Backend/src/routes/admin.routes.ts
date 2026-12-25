@@ -52,6 +52,10 @@ import {
 import { authenticate, authorize, requireActiveAdmin, requirePermission as can } from "../middlewares/auth.middleware";
 import { loginLimiter, securityCodeLimiter, securitySendLimiter, verifyCodeLimiter } from "../middlewares/rateLimiter";
 import { getStopDemographics } from "../controllers/stops.controller";
+import {
+  addVehicles, deleteVehicle, getFleet, moveBookingVehicle, releaseBookingDriver, setVehicleDrivers, updateFleetConfig,
+  updateVehicle, updateVehicleGroup,
+} from "../controllers/fleet.controller";
 
 const router = Router();
 
@@ -130,6 +134,17 @@ router.delete("/addons/:id", can("settings"), deleteAddOn);
 
 // Trip Demographics
 router.get("/trips/demographics", can("demographics"), getStopDemographics);
+
+// Fleet
+router.get("/fleet", can("fleet", "bookings"), getFleet);
+router.put("/fleet/config", can("fleet"), updateFleetConfig);
+router.post("/fleet/vehicles", can("fleet"), addVehicles);
+router.patch("/fleet/groups", can("fleet"), updateVehicleGroup);
+router.patch("/fleet/vehicles/:id", can("fleet"), updateVehicle);
+router.delete("/fleet/vehicles/:id", can("fleet"), deleteVehicle);
+router.put("/fleet/vehicles/:id/drivers", can("fleet"), setVehicleDrivers);
+router.patch("/bookings/:id/vehicle", can("fleet", "bookings"), moveBookingVehicle);
+router.post("/bookings/:id/release-driver", can("bookings", "drivers"), releaseBookingDriver);
 
 // Admin team
 router.get("/team", can("admins"), listTeam);

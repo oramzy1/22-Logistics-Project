@@ -15,6 +15,7 @@ import { AuthRequest } from "../middlewares/auth.middleware";
 import { createNotification, notifyAdmins } from "../lib/notifications";
 import { checkAndGrantMilestonePromo } from "../lib/promoMilestones";
 import { serviceSummary } from "../lib/tripLabels";
+import { DRIVER_CAR, claimForDriver, nudgeFleetLevel, nudgeWaitlist, poolFor } from "../lib/fleetDispatch";
 import {
   sendAdminBookingStatusEmail,
   sendDriverStatusEmail,
@@ -252,17 +253,10 @@ export const setAvailability = async (req: AuthRequest, res: Response) => {
 
 export const getMyRideRequests = async (req: AuthRequest, res: Response) => {
   try {
-    // 1. Fetch ALL bookings that are paid but have no driver assigned yet
-    const pool = await prisma.booking.findMany({
-      where: {
-        status: "AWAITING_DRIVER",
-      },
-      include: {
-        customer: { select: { name: true, phone: true } },
-      },
-      orderBy: { createdAt: "desc" },
-    });
-    res.json(pool); // Send the raw bookings directly
+    // Paid bookings with no driver yet that this driver should see: all of
+    // them without the fleet, otherwise those for the cars they drive
+    // (lib/fleetDispatch.ts).
+    res.json(await poolFor(req.user!.id));
   } catch (error) {
     res.status(500).json({ message: "Server error", error });
   }
@@ -295,6 +289,14 @@ export const respondToRideRequest = async (req: AuthRequest, res: Response) => {
           message:
             "You already have an active trip. Please complete it before accepting a new one.",
         });
+      }
+
+      // Fleet: only drivers of the reserved car (or a car that can stand in)
+      // may take it; taking it with their own car moves the trip to that car.
+      try {
+        await claimForDriver(requestId, profile.userId);
+      } catch (e) {
+        return res.status(403).json({ message: e instanceof Error ? e.message : "You can't take this ride." });
       }
 
       const result = await prisma.booking.updateMany({
@@ -335,6 +337,7 @@ export const respondToRideRequest = async (req: AuthRequest, res: Response) => {
               },
             },
           },
+          vehicle: { select: DRIVER_CAR },
         },
       });
 
@@ -421,6 +424,7 @@ export const getActiveTrip = async (req: AuthRequest, res: Response) => {
         extensions: { where: { paymentStatus: "PAID" } },
         upgrade: true,
         stops: { orderBy: { createdAt: "asc" } },
+        vehicle: { select: DRIVER_CAR },
       },
     });
     res.json(trip ?? null);
@@ -826,6 +830,9 @@ export const endTrip = async (req: AuthRequest, res: Response) => {
       where: { userId: req.user!.id },
       data: { isAvailable: true, onlineStatus: "ONLINE" },
     });
+    // The car is free again: tell anyone waiting, re-check the fleet level.
+    nudgeWaitlist();
+    nudgeFleetLevel();
 
 
 

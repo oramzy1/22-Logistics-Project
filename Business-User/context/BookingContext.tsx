@@ -64,6 +64,15 @@ export type Booking = {
     id?: string;
   } | null;
   extensions?: TripExtension[];
+  /** The fleet car reserved for this trip (when the fleet check is on). */
+  vehicle?: {
+    code: string;
+    brand: string;
+    model: string;
+    type: string;
+    color: string;
+    plateNumber?: string | null;
+  } | null;
 upgrade?: {
   id: string;
   fromPackage: string;

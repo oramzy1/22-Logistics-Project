@@ -31,10 +31,15 @@ import {
 import { getInterstateRateMap } from "../lib/interstateRates";
 import { assertServiceable, getBlockedAreas, ServiceAreaError } from "../lib/serviceAreas";
 import { getBusinessContext, isBusinessProfileComplete, memberSpendThisMonth, resolveTripProfile } from "../lib/business";
+import { withinOperatingHours } from "../lib/operatingHours";
+import {
+  cleanSpec, earliestSlot, FleetError, getFleetConfig, isFree, loadSchedule, lockFleet, pickVehicle, plannedEnd, sameKind,
+  tripLengthFor, VehicleSpec,
+} from "../lib/fleet";
+import { dispatchNewRide, nudgeFleetLevel, nudgeWaitlist } from "../lib/fleetDispatch";
+import { waitlistPayload } from "./fleet.controller";
 
 
-const OPERATING_START_HOUR = 7;
-const OPERATING_END_HOUR = 22;
 const ADVANCE_BOOKING_HOURS = 2;
 
 function hoursForPackage(packageType?: string | null) {
@@ -46,10 +51,6 @@ function hoursForPackage(packageType?: string | null) {
   return null;
 }
 
-function withinOperatingHours(date: Date) {
-  const minutes = date.getHours() * 60 + date.getMinutes();
-  return minutes >= OPERATING_START_HOUR * 60 && minutes <= OPERATING_END_HOUR * 60;
-}
 
 
 export const archiveTripMessages = async (bookingId: string) => {
@@ -282,6 +283,49 @@ if (rideHours) {
       );
     }
 
+    // ── FLEET ──
+    // With the fleet check on, a car must be free for the whole trip (plus the
+    // gap between trips). Checked here, before payment starts, and again under
+    // a lock when the booking is saved, so two people can't take the last car.
+    const fleet = await getFleetConfig();
+    const tripEnd = plannedEnd({ scheduledAt: pickupAt, packageType, duration: duration ?? (multiDayCount ? String(multiDayCount) : null), expectedDropoffAt: expectedDropoffAt ? new Date(expectedDropoffAt) : null });
+    const chosenVehicleId = fleet.selection && typeof req.body.vehicleId === "string" ? req.body.vehicleId : null;
+    let chosenSpec: VehicleSpec | undefined = fleet.selection ? cleanSpec(req.body.vehicleSpec) : undefined;
+    if (chosenSpec && !chosenSpec.type && !chosenSpec.brand && !chosenSpec.model && !chosenSpec.color) chosenSpec = undefined;
+    const pickCar = async (db?: Prisma.TransactionClient) => {
+      const s = await loadSchedule({ db, bufferMinutes: fleet.bufferMinutes });
+      const start = pickupAt.getTime(), end = tripEnd.getTime();
+      let spec = chosenSpec;
+      if (chosenVehicleId) {
+        const car = s.vehicles.find((v) => v.id === chosenVehicleId);
+        if (!car) throw new FleetError("That car is no longer available. Please choose another.", 409, "VEHICLE_UNAVAILABLE");
+        if (isFree(s, car.id, start, end)) return { car, chosen: true };
+        // Taken meanwhile: an identical car will do.
+        spec = { type: car.type, brand: car.brand, model: car.model, color: car.color };
+        const twin = s.vehicles.find((v) => v.id !== car.id && sameKind(v, car) && isFree(s, v.id, start, end));
+        if (twin) return { car: twin, chosen: true };
+      }
+      const car = pickVehicle(s, start, end, { spec });
+      if (car) return { car, chosen: !!spec };
+      const next = earliestSlot(s, start, tripLengthFor({ scheduledAt: pickupAt, packageType, duration: duration ?? null, expectedDropoffAt: expectedDropoffAt ? new Date(expectedDropoffAt) : null }), spec);
+      throw new FleetError(
+        spec
+          ? "No car of that kind is free for this time. Choose another car or time, or save this trip and we'll tell you when one frees up."
+          : "No cars are free for this time slot. Choose another time, or save this trip and we'll tell you as soon as one frees up.",
+        409,
+        chosenVehicleId || spec ? "VEHICLE_UNAVAILABLE" : "FLEET_UNAVAILABLE",
+        { suggestedAt: next ? new Date(next) : null, waitlist: true },
+      );
+    };
+    if (fleet.enforce) {
+      try {
+        await pickCar();
+      } catch (e) {
+        if (e instanceof FleetError) return res.status(e.status).json({ code: e.code, message: e.message, ...e.extra });
+        throw e;
+      }
+    }
+
     const paymentRef = `22LOG-${Date.now()}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
 
     // Unique, CSPRNG tracking id, e.g. LOG-48213907
@@ -312,8 +356,11 @@ if (rideHours) {
       // const fuelAddOnAmount = hasFuelAddOn ? (FUEL_PRICES[packageType] ?? 0) : null;
 
 
-    const insertBooking = () => prisma.booking.create({
+    const insertBooking = (db: Prisma.TransactionClient | typeof prisma = prisma, car?: { id: string; chosen: boolean }) => db.booking.create({
       data: {
+        vehicleId: car?.id ?? null,
+        vehicleChosen: car?.chosen ?? false,
+        plannedEndAt: tripEnd,
         customerId,
         pickupAddress,
         dropoffAddress,
@@ -352,14 +399,30 @@ if (rideHours) {
       },
     });
     // The pre-check can race with a concurrent booking; the unique index decides.
+    const save = () =>
+      fleet.enforce
+        ? prisma.$transaction(async (tx) => {
+            await lockFleet(tx);
+            const { car, chosen } = await pickCar(tx);
+            return insertBooking(tx, { id: car.id, chosen });
+          })
+        : insertBooking();
     let booking;
     try {
-      booking = await insertBooking();
+      try {
+        booking = await save();
+      } catch (e) {
+        if (!isUniqueViolation(e, "trackingId")) throw e;
+        trackingId = await generateTrackingId();
+        booking = await save();
+      }
     } catch (e) {
-      if (!isUniqueViolation(e, "trackingId")) throw e;
-      trackingId = await generateTrackingId();
-      booking = await insertBooking();
+      if (e instanceof FleetError) return res.status(e.status).json({ code: e.code, message: e.message, ...e.extra });
+      throw e;
     }
+    if (typeof req.body.waitlistId === "string")
+      await prisma.fleetWaitlist.updateMany({ where: { id: req.body.waitlistId, userId: customerId }, data: { status: "BOOKED" } });
+    if (fleet.enforce) nudgeFleetLevel();
 
     await prisma.booking.update({
       where: { id: booking.id },
@@ -418,6 +481,8 @@ export const getBookings = async (req: AuthRequest, res: Response) => {
       },
       orderBy: { createdAt: "desc" },
       include: {
+        // The fleet car on this trip (customers see it instead of the driver's own car).
+        vehicle: { select: { code: true, brand: true, model: true, type: true, color: true, plateNumber: true } },
         driver: {
           select: {
             id: true,
@@ -456,6 +521,8 @@ export const getBookingById = async (req: AuthRequest, res: Response) => {
     const booking = await prisma.booking.findFirst({
       where: { id, customerId: req.user!.id },
       include: {
+        // The fleet car on this trip (customers see it instead of the driver's own car).
+        vehicle: { select: { code: true, brand: true, model: true, type: true, color: true, plateNumber: true } },
         driver: {
           select: {
             id: true,
@@ -623,12 +690,10 @@ export async function finalizeBookingPayment(bookingId: string) {
     await recordPromoUsage(updated.promoCode, updated.customerId, updated.id, updated.discountAmount ?? 0);
 
   try {
-    // Full booking row (incl. airportService / multiDayTripType / duration) goes to drivers.
-    getIO()
-      .to("drivers:available")
-      .emit("ride:new_request", { booking: updated });
+    // Full booking row goes to the drivers who should see it (lib/fleetDispatch.ts).
+    await dispatchNewRide(updated);
   } catch (err) {
-    console.log("Socket emit failed:", err);
+    console.log("Ride dispatch failed:", err);
   }
 
   emitToAdmin("admin:new_booking", {
@@ -779,6 +844,8 @@ export const endTrip = async (req: AuthRequest, res: Response) => {
       id,
     );
 
+    nudgeWaitlist(); // the car is free again
+    nudgeFleetLevel();
     res.json({ message: "Trip ended", booking: updated });
   } catch (error) {
     res.status(500).json({ message: "Server error", error });
@@ -909,6 +976,7 @@ export const cancelBookingWithReason = async (
       id,
     );
 
+    nudgeWaitlist(); // the car is free again
     if (requestRefund && booking.paymentStatus === "PAID") {
       await notifyAdmins(
         "Refund Requested",
@@ -975,4 +1043,21 @@ export const getAvailablePromos = async (req: AuthRequest, res: Response) => {
   } catch (error) {
     res.status(500).json({ message: 'Server error', error });
   }
+};
+/** Books a trip saved while no car was free, with the details saved then. */
+export const bookFromWaitlist = async (req: AuthRequest, res: Response) => {
+  try {
+    req.body = await waitlistPayload(req.params.id, req.user!.id);
+  } catch (e) {
+    if (e instanceof FleetError) return res.status(e.status).json({ code: e.code, message: e.message });
+    return res.status(500).json({ message: "Server error" });
+  }
+  const json = res.json.bind(res);
+  // Still no car: the saved trip goes back to waiting.
+  res.json = (body: { code?: string }) => {
+    if (res.statusCode === 409 && (body?.code === "FLEET_UNAVAILABLE" || body?.code === "VEHICLE_UNAVAILABLE"))
+      prisma.fleetWaitlist.updateMany({ where: { id: req.params.id, userId: req.user!.id }, data: { status: "WAITING", notifiedAt: null } }).catch(() => {});
+    return json(body);
+  };
+  return createBooking(req, res);
 };

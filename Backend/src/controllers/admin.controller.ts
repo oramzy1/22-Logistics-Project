@@ -8,6 +8,7 @@ import { forgetAdminAccess, getAdminAccess } from "../lib/adminAccess";
 import { forgetSwitches, isSwitchKey } from "../lib/appSwitches";
 import { refundTransaction } from "../lib/paystack";
 import { setupRequired } from "./adminTeam.controller";
+import { nudgeWaitlist } from "../lib/fleetDispatch";
 import prisma from "../lib/prisma";
 import { getIO } from "../lib/socket";
 import { AuthRequest } from "../middlewares/auth.middleware";
@@ -645,6 +646,7 @@ export const getAllBookings = async (req: AuthRequest, res: Response) => {
           },
           extensions: true,
           upgrade: true,
+          vehicle: { select: { id: true, code: true, brand: true, model: true, type: true, color: true, plateNumber: true } },
         },
       }),
       prisma.booking.count({ where }),
@@ -687,6 +689,7 @@ export const adminCancelBooking = async (req: AuthRequest, res: Response) => {
     getIO().to(`user:${booking.customerId}`).emit("booking:updated", updated);
 
     await audit(req.user!.id, "CANCEL_BOOKING", "BOOKING", id, { reason });
+    nudgeWaitlist();
     res.json({ message: "Booking cancelled", booking: updated });
   } catch (error) {
     res.status(500).json({ message: "Server error", error });
@@ -824,7 +827,7 @@ export const getSettings = async (req: AuthRequest, res: Response) => {
     const settings = (await prisma.appSettings.findMany({
       where: NOT_REMINDER_MARKERS,
       orderBy: { key: "asc" },
-    })).filter((s) => !isInterstateSettingKey(s.key) && !isServiceAreaSettingKey(s.key)); // managed via their own endpoints
+    })).filter((s) => !isInterstateSettingKey(s.key) && !isServiceAreaSettingKey(s.key) && !s.key.startsWith("fleet_")); // managed via their own endpoints
     await cacheSet("admin:settings", settings, 60);
     res.json(settings);
   } catch (error) {
@@ -841,7 +844,7 @@ export const updateSettings = async (req: AuthRequest, res: Response) => {
       const PRICE_KEY = /^(price_|ext_price_|fuel_)/; // all numeric, >= 0
     const bad = updates.filter(
       (u) => !u.key || isInterstateSettingKey(u.key) ||
-        isServiceAreaSettingKey(u.key) || (PRICE_KEY.test(u.key) && !(Number.isFinite(parseFloat(u.value)) && parseFloat(u.value) >= 0)) ||
+        isServiceAreaSettingKey(u.key) || u.key.startsWith("fleet_") || (PRICE_KEY.test(u.key) && !(Number.isFinite(parseFloat(u.value)) && parseFloat(u.value) >= 0)) ||
         (isSwitchKey(u.key) && u.value !== "true" && u.value !== "false"),
     );
     if (bad.length)
@@ -882,7 +885,7 @@ export const getPublicPrices = async (req: Request, res: Response) => {
     });
     const prices: Record<string, number> = {};
     for (const s of settings)
-      if (!isInterstateSettingKey(s.key) && !isServiceAreaSettingKey(s.key) && !isSwitchKey(s.key)) prices[s.key] = parseFloat(s.value);
+      if (!isInterstateSettingKey(s.key) && !isServiceAreaSettingKey(s.key) && !isSwitchKey(s.key) && !s.key.startsWith("fleet_")) prices[s.key] = parseFloat(s.value);
 
     await cacheSet("public:prices", prices, 300);
   res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');

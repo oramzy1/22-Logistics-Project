@@ -35,7 +35,8 @@ import {
   isMultiDayTrip,
   multiDayTripLabel,
 } from "@/lib/tripLabels";
-import { useAssignDriver, useBookings } from "@/hooks/useAdminData";
+import { useAssignDriver, useFleet, useMoveBookingVehicle, useReleaseDriver } from "@/hooks/useAdminData";
+import { useAuth } from "@/lib/auth";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
@@ -56,6 +57,12 @@ export function BookingDetailSheet({
   const [assignOpen, setAssignOpen] = useState(false);
   const [selectedDriver, setSelectedDriver] = useState("");
   const assign = useAssignDriver();
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [targetCar, setTargetCar] = useState("");
+  const move = useMoveBookingVehicle();
+  const release = useReleaseDriver();
+  const { can } = useAuth();
+  const { data: fleet } = useFleet(moveOpen);
 
   const { data: availableDrivers } = useQuery({
     queryKey: ["available-drivers"],
@@ -67,6 +74,26 @@ export function BookingDetailSheet({
 
   const canAssign =
     ["AWAITING_DRIVER"].includes(b.status) && b.paymentStatus === "PAID";
+  const open_ = !["COMPLETED", "CANCELLED"].includes(b.status);
+  const canChangeCar = open_ && (can("bookings") || can("fleet"));
+  const canRelease = b.status === "ACCEPTED" && !!b.driver && (can("bookings") || can("drivers"));
+  const sameKind = (v: { brand: string; model: string; type: string; color: string }) =>
+    !!b.vehicle && [v.brand, v.model, v.type, v.color].join("|").toLowerCase() ===
+      [b.vehicle.brand, b.vehicle.model, b.vehicle.type, b.vehicle.color].join("|").toLowerCase();
+  const carChoices = (fleet?.vehicles ?? [])
+    .filter((v) => v.status === "ACTIVE" && v.id !== b.vehicle?.id)
+    .sort((x, y) => Number(sameKind(y)) - Number(sameKind(x)));
+
+  const handleMove = () => {
+    if (!targetCar) return;
+    move.mutate(
+      { bookingId: b.id, vehicleId: targetCar },
+      {
+        onSuccess: (r) => { toast.success(r.message); setMoveOpen(false); setTargetCar(""); onClose(); },
+        onError: (e: Error) => toast.error(e.message),
+      },
+    );
+  };
 
   const handleAssign = () => {
     if (!selectedDriver) return;
@@ -157,6 +184,45 @@ export function BookingDetailSheet({
                       </p>
                     )}
                   </div>
+                </div>
+              </div>
+            )}
+
+            {/* Fleet car */}
+            {(b.vehicle || canChangeCar) && (
+              <div className="bg-muted/40 rounded-lg p-3 space-y-2">
+                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                  Fleet car
+                </p>
+                {b.vehicle ? (
+                  <p className="text-sm">
+                    <span className="font-mono text-xs mr-2">{b.vehicle.code}</span>
+                    <span className="font-medium">{b.vehicle.brand} {b.vehicle.model}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {b.vehicle.color} · {b.vehicle.type.toLowerCase()}
+                      {b.vehicle.plateNumber ? ` · ${b.vehicle.plateNumber}` : ""}
+                      {b.vehicleChosen ? " · chosen by the customer" : ""}
+                    </span>
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">No fleet car reserved (booked while the availability check was off).</p>
+                )}
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {canChangeCar && (
+                    <Button size="sm" variant="outline" onClick={() => setMoveOpen(true)}>
+                      {b.vehicle ? "Change car" : "Reserve a car"}
+                    </Button>
+                  )}
+                  {canRelease && (
+                    <Button size="sm" variant="outline" disabled={release.isPending}
+                      onClick={() => confirm("Take this trip off the current driver and send it back to the ride requests?") &&
+                        release.mutate(b.id, {
+                          onSuccess: (r) => { toast.success(r.message); onClose(); },
+                          onError: (e: Error) => toast.error(e.message),
+                        })}>
+                      Send back to drivers
+                    </Button>
+                  )}
                 </div>
               </div>
             )}
@@ -306,6 +372,48 @@ export function BookingDetailSheet({
           </div>
         </SheetContent>
       </Sheet>
+
+      {/* Change car dialog */}
+      <Dialog open={moveOpen} onOpenChange={setMoveOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{b.vehicle ? "Change car" : "Reserve a car"}</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            The new car must be free for the whole trip plus the gap between trips. Identical cars are listed first.
+            {b.driver ? " The driver is told about the change." : ""}
+          </p>
+          <div className="space-y-2 max-h-72 overflow-y-auto">
+            {!fleet ? (
+              <Loader2 className="h-5 w-5 animate-spin mx-auto my-6 text-muted-foreground" />
+            ) : carChoices.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-6">No other active cars</p>
+            ) : (
+              carChoices.map((v) => (
+                <label key={v.id}
+                  className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
+                    targetCar === v.id ? "border-accent bg-accent/10" : "border-border hover:bg-muted/50"}`}>
+                  <input type="radio" name="car" value={v.id} checked={targetCar === v.id} onChange={() => setTargetCar(v.id)} />
+                  <div className="text-sm">
+                    <p className="font-medium"><span className="font-mono text-xs mr-2">{v.code}</span>{v.brand} {v.model}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {v.color} · {v.type.toLowerCase()}{v.plateNumber ? ` · ${v.plateNumber}` : ""}
+                      {v.drivers.length ? ` · ${v.drivers.map((d) => d.name).join(", ")}` : " · no drivers"}
+                    </p>
+                  </div>
+                </label>
+              ))
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setMoveOpen(false)}>Cancel</Button>
+            <Button onClick={handleMove} disabled={!targetCar || move.isPending}>
+              {move.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Move
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Assign driver dialog */}
       <Dialog open={assignOpen} onOpenChange={setAssignOpen}>

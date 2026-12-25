@@ -460,6 +460,17 @@ export default function HomeTabScreen() {
                           </View>
                         </View>
 
+                        {/* Fleet car to collect for this trip */}
+                        {req.vehicle ? (
+                          <View style={styles.fleetCar}>
+                            <Car size={14} color="#1D4ED8" />
+                            <Text style={styles.fleetCarText}>
+                              {req.vehicle.color} {req.vehicle.brand} {req.vehicle.model} · {req.vehicle.code}
+                              {req.vehicle.plateNumber ? ` · ${req.vehicle.plateNumber}` : ""}
+                            </Text>
+                          </View>
+                        ) : null}
+
                         <View style={styles.rideMetaRow}>
                           <View style={{ flex: 1, paddingRight: 8 }}>
                             <Text style={styles.rideMetaLabel}>Add Ons</Text>
@@ -1010,6 +1021,19 @@ const createStyles = (themeColors: any) =>
     },
     rideTypeBadgeText: { fontSize: 10, fontWeight: "700" },
 
+    fleetCar: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      backgroundColor: "#EFF6FF",
+      borderColor: "#BFDBFE",
+      borderWidth: 1,
+      borderRadius: 10,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      marginBottom: 10,
+    },
+    fleetCarText: { fontSize: 12, fontWeight: "600", color: "#1E3A8A", flexShrink: 1 },
     rideLocRow: {
       flexDirection: "row",
       alignItems: "flex-start",

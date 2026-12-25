@@ -22,6 +22,7 @@ import { useEffect, useState } from "react";
 import Promotions from "./pages/Promotions.tsx";
 import TripDemographics from "./pages/Demographics.tsx";
 import AdminTeam from "./pages/AdminTeam.tsx";
+import Fleet from "./pages/Fleet.tsx";
 import { RequirePermission } from "@/components/layout/RequirePermission";
 
 const queryClient = new QueryClient();
@@ -72,6 +73,7 @@ const App = () => (
                 ["/", "dashboard", <Dashboard />],
                 ["/bookings", "bookings", <Bookings />],
                 ["/drivers", "drivers", <Drivers />],
+                ["/fleet", "fleet", <Fleet />],
                 ["/live-trips", "live_trips", <LiveTrips />],
                 ["/users", "users", <Users />],
                 ["/payment", "payments", <Payment />],

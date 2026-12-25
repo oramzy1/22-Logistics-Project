@@ -14,6 +14,8 @@ import type {
   Promo,
   RefundAction,
   TeamData,
+  FleetData,
+  FleetConfig,
   AdminRole,
   Permission,
 } from "@/types/api";
@@ -381,3 +383,37 @@ export const useSetAdminActive = () =>
     api.patch(`/admin/team/${userId}/status`, { isActive }));
 export const useResetAdmin2fa = () =>
   useTeamMutation((userId: string) => api.post<{ message: string }>(`/admin/team/${userId}/reset-2fa`, {}));
+
+// ── Fleet ───────────────────────────────────────────────────────
+export const useFleet = (enabled = true) =>
+  useQuery({ queryKey: ["fleet"], queryFn: () => api.get<FleetData>("/admin/fleet"), refetchInterval: 60000, enabled });
+
+const useFleetMutation = <V, R = { message: string }>(fn: (v: V) => Promise<R>) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["fleet"] });
+      qc.invalidateQueries({ queryKey: ["bookings"] });
+    },
+  });
+};
+
+export type CarInput = { brand: string; model: string; type: string; color: string; year?: number | null; seats?: number | null };
+export const useSaveFleetConfig = () =>
+  useFleetMutation((b: Partial<FleetConfig>) => api.put<{ message: string; config: FleetConfig }>("/admin/fleet/config", b));
+export const useAddVehicles = () =>
+  useFleetMutation((b: CarInput & { quantity: number; plateNumbers?: string[] }) => api.post<{ message: string }>("/admin/fleet/vehicles", b));
+export const useUpdateVehicle = () =>
+  useFleetMutation(({ id, ...b }: Partial<CarInput> & { id: string; plateNumber?: string | null; status?: string; notes?: string | null }) =>
+    api.patch<{ message: string }>(`/admin/fleet/vehicles/${id}`, b));
+export const useUpdateVehicleGroup = () =>
+  useFleetMutation((b: { from: CarInput; changes: Partial<CarInput> }) => api.patch<{ message: string }>("/admin/fleet/groups", b));
+export const useDeleteVehicle = () => useFleetMutation((id: string) => api.delete<{ message: string }>(`/admin/fleet/vehicles/${id}`));
+export const useSetVehicleDrivers = () =>
+  useFleetMutation(({ id, driverIds }: { id: string; driverIds: string[] }) => api.put<{ message: string }>(`/admin/fleet/vehicles/${id}/drivers`, { driverIds }));
+export const useMoveBookingVehicle = () =>
+  useFleetMutation(({ bookingId, vehicleId }: { bookingId: string; vehicleId: string }) =>
+    api.patch<{ message: string }>(`/admin/bookings/${bookingId}/vehicle`, { vehicleId }));
+export const useReleaseDriver = () =>
+  useFleetMutation((bookingId: string) => api.post<{ message: string }>(`/admin/bookings/${bookingId}/release-driver`, {}));

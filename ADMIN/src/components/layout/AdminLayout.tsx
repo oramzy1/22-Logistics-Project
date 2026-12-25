@@ -197,6 +197,15 @@ export function AdminLayout() {
         });
       }
     });
+    // ── Fleet running low (Backend lib/fleetDispatch.ts) ─────
+    socket.on("admin:fleet_low", (payload: { freeNow: number; active: number; message: string }) => {
+      qc.invalidateQueries({ queryKey: ["fleet"] });
+      toast.warning("Fleet running low", {
+        description: payload.message,
+        duration: 15000,
+        action: { label: "Open Fleet", onClick: () => { window.location.href = "/fleet"; } },
+      });
+    });
     socket.on("admin:error", (err: AdminSocketPayloads["admin:error"]) => {
       console.warn("Admin socket error:", err.message);
     });

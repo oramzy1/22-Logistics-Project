@@ -16,6 +16,9 @@ import {
 } from "../lib/email.service";
 import { createNotification, notifyAdmins } from "../lib/notifications";
 import { emitToAdmin, getIO } from "../lib/socket";
+import { withinOperatingHours } from "../lib/operatingHours";
+import { FleetError, plannedEnd } from "../lib/fleet";
+import { makeRoomForExtension } from "../lib/fleetDispatch";
 
 // const EXTENSION_PRICES: Record<string, number> = {
 //   '1-Hours': 10000,
@@ -60,12 +63,20 @@ const projectedEnd = new Date(
     (baseHours + paidExtensionHours + requestedHours) * 60 * 60 * 1000,
 );
 
-const projectedMinutes = projectedEnd.getHours() * 60 + projectedEnd.getMinutes();
-
-if (projectedMinutes > 22 * 60) {
+if (!withinOperatingHours(projectedEnd)) {
   return res.status(400).json({
     message: "This extension would take the ride beyond 10:00 PM.",
   });
+}
+
+// Fleet: the car must be free for the extra time (a later trip on it may
+// move to an identical car).
+const currentEnd = booking.plannedEndAt ?? plannedEnd(booking);
+try {
+  await makeRoomForExtension(booking.id, new Date(currentEnd.getTime() + requestedHours * 60 * 60 * 1000));
+} catch (e) {
+  if (e instanceof FleetError) return res.status(e.status).json({ code: e.code, message: e.message, ...e.extra });
+  throw e;
 }
 
     const EXTENSION_PRICES = await getExtensionPrices();
@@ -177,6 +188,8 @@ export const verifyExtensionPayment = async (
           data: {
             totalAmount: newTotal,
             packageType: newPackageType,
+            // The car stays with this trip for the extra hours.
+            plannedEndAt: new Date((booking.plannedEndAt ?? plannedEnd(booking)).getTime() + extension.hours * 60 * 60 * 1000),
           },
         });
         // Notify driver

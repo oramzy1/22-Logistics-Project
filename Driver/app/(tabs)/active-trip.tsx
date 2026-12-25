@@ -378,6 +378,13 @@ const fetchStops = async (bookingId: string) => {
               value={activeTrip.packageType ?? ""}
               color={themeColors.text}
             />
+            {activeTrip.vehicle && (
+              <DetailRow
+                label="Fleet Car"
+                value={`${activeTrip.vehicle.color} ${activeTrip.vehicle.brand} ${activeTrip.vehicle.model} · ${activeTrip.vehicle.code}${activeTrip.vehicle.plateNumber ? ` · ${activeTrip.vehicle.plateNumber}` : ""}`}
+                color={themeColors.text}
+              />
+            )}
             {isAirportTrip(activeTrip) ? (
               <DetailRow
                 label="Airport Service"

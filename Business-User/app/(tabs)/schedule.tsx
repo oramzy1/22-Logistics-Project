@@ -57,6 +57,10 @@ import { useBusiness } from "@/hooks/useBusiness";
 import { scheduledUnder, TripProfile, TripProfilePicker } from "@/src/ui/business/TripProfile";
 import { airportServiceLabel } from "@/src/utils/tripLabels";
 import { describeMultiDayFuel, resolveFuelQuote, resolveMultiDayFuel, type MultiDayFuelQuote } from "@/src/utils/fuel";
+import { FleetPicker, type FleetChoice } from "@/src/ui/fleet/FleetPicker";
+import { FleetBusySheet } from "@/src/ui/fleet/FleetBusySheet";
+import { SavedTrips } from "@/src/ui/fleet/SavedTrips";
+import { FleetService, fleetBusy, type FleetBusy, type FleetSlot } from "@/api/fleet.service";
 
 export type PriceLine = { key: string; label: string; amount: number; detail?: string };
 const naira = (n: number) => `₦${Math.round(n).toLocaleString()}`;
@@ -149,6 +153,13 @@ const [multiDayCount, setMultiDayCount] = useState(1);
 const [tripDirection, setTripDirection] = useState<"ONE_WAY" | "ROUND_TRIP" | null>(null);
 
 const [fieldErrors, setFieldErrors] = useState<Record<string, boolean>>({});
+
+  // Fleet: the chosen car (when the admin allows it), and the "no car free" sheet.
+  const [fleetChoice, setFleetChoice] = useState<FleetChoice>({});
+  const [fleetBusyInfo, setFleetBusyInfo] = useState<FleetBusy | null>(null);
+  const [savingTrip, setSavingTrip] = useState(false);
+  const [savedTripsKey, setSavedTripsKey] = useState(0);
+  const lastPayload = useRef<object | null>(null);
 
   const isAirportSchedule = selectedPackage === "airport";
   const isMultiSchedule = selectedPackage === "multi";
@@ -480,6 +491,69 @@ const expectedDropoff = useMemo(
   [pkg, combinedPickup, multiDayCount],
 );
 
+// What the fleet check needs to know about the trip.
+const fleetSlot = useMemo<FleetSlot | null>(
+  () =>
+    combinedPickup
+      ? {
+          scheduledAt: combinedPickup.toISOString(),
+          packageType: PACKAGE_TYPE[pkg],
+          multiDayCount: pkg === "multi" ? multiDayCount : undefined,
+          expectedDropoffAt: expectedDropoff?.toISOString(),
+        }
+      : null,
+  [combinedPickup, expectedDropoff, pkg, multiDayCount],
+);
+
+// Moves the pick-up to a time the server suggested.
+const applySuggestedTime = (iso: string) => {
+  const d = new Date(iso);
+  setPickupDate(new Date(d.getFullYear(), d.getMonth(), d.getDate()));
+  setPickupTime(d);
+  setFleetBusyInfo(null);
+  showToast.success("Pick-up time updated", "Check the details, then tap Schedule Ride.");
+};
+
+const saveForLater = async () => {
+  if (!lastPayload.current) return;
+  setSavingTrip(true);
+  try {
+    const r = await FleetService.saveTrip(lastPayload.current);
+    showToast.success("Trip saved", r.message);
+    setFleetBusyInfo(null);
+    setSavedTripsKey((k) => k + 1);
+  } catch (err: any) {
+    showToast.error("Couldn't save", err?.response?.data?.message ?? "Please try again.");
+  } finally {
+    setSavingTrip(false);
+  }
+};
+
+// A saved trip booked from the list: straight to payment.
+const openSavedBooking = ({ booking, pricing, payment }: any) => {
+  router.push({
+    pathname: "/screens/confirmation",
+    params: {
+      bookingId: booking.id,
+      packageType: booking.packageType,
+      scheduledAt: booking.scheduledAt,
+      pickupAddress: booking.pickupAddress,
+      dropoffAddress: booking.dropoffAddress,
+      totalAmount: String(booking.totalAmount),
+      authorizationUrl: payment.authorizationUrl,
+      reference: payment.reference,
+      addOns: booking.addOns ?? [],
+      airportService: booking.airportService ?? undefined,
+      multiDayTripType: booking.multiDayTripType ?? undefined,
+      timeSlot: booking.duration ?? undefined,
+      promoCode: booking.promoCode ?? undefined,
+      promoDiscount: pricing?.discountAmount ? String(pricing.discountAmount) : undefined,
+      priceItems: pricing?.items ? JSON.stringify(pricing.items) : undefined,
+      subtotal: pricing?.subtotal != null ? String(pricing.subtotal) : undefined,
+    },
+  });
+};
+
 
 const addOnsTotal = useMemo(() => {
   if (!extrasEnabled) return 0;
@@ -701,8 +775,11 @@ expectedDropoffAt: expectedDropoff?.toISOString(),
           ]
             .filter(Boolean)
             .join(" | ") || undefined,
+        vehicleId: fleetChoice.vehicleId,
+        vehicleSpec: fleetChoice.spec,
       };
 
+      lastPayload.current = payload;
       const { payment, booking, pricing } = await createBooking(payload);
 
       const fuelAmountValue = fuelSelected ? fuelPriceForPackage() : 0;
@@ -750,7 +827,11 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
         },
       });
       setTripProfile(null); // ask again for the next trip
+      setFleetChoice({});
     } catch (err: any) {
+      // No car free for this time: offer the earliest free time or saving the trip.
+      const full = fleetBusy(err);
+      if (full) return setFleetBusyInfo(full);
       console.error(
         "Booking error:",
         JSON.stringify(err?.response?.data ?? err?.message ?? err),
@@ -781,6 +862,7 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
           <Text style={styles.h1}>
             {isAirportSchedule ? "Airport Schedule" : "Schedule Your Ride"}
           </Text>
+          <SavedTrips onBooked={openSavedBooking} refreshKey={savedTripsKey} />
           {isMember && (
             <>
               <Text style={styles.h2}>Who is this trip for?</Text>
@@ -1016,6 +1098,7 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
               text={`Time Slot: ${formatTime(combinedPickup)} – ${formatTime(expectedDropoff)}`}
             />
           )}
+          <FleetPicker slot={fleetSlot} value={fleetChoice} onChange={setFleetChoice} onUseTime={applySuggestedTime} />
           {/* <FormInput
             label={`${isAirportSchedule ? "Airport" : ""} Pick-up Location`}
             placeholder="Input your pick up location"
@@ -1247,6 +1330,13 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
           <TouchableOpacity style={{ height: 12 }} activeOpacity={1} />
         </ScrollView>
       </View>
+      <FleetBusySheet
+        info={fleetBusyInfo}
+        saving={savingTrip}
+        onUseTime={applySuggestedTime}
+        onSave={saveForLater}
+        onClose={() => setFleetBusyInfo(null)}
+      />
     </SafeAreaView>
   );
 }

@@ -46,6 +46,8 @@ export type Booking = {
     avatarUrl?: string;
   } | null;
   extensions?: TripExtension[];
+  /** Fleet car reserved for this trip (Admin → Fleet). */
+  vehicle?: { code: string; brand: string; model: string; type: string; color: string; plateNumber?: string | null } | null;
   _count?: {
     extensions: number;
   };

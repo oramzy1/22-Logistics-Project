@@ -331,4 +331,5 @@ export type AdminDashboardEvent =
   | "admin:user_registered"
   | "admin:booking_updated"
   | "admin:support_new_ticket"
-  | "admin:trip_delay";
+  | "admin:trip_delay"
+  | "admin:fleet_low";

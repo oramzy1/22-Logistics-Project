@@ -381,7 +381,11 @@ useBookingSocket({
         err?.message ??
         "Failed to initialize extension";
 
-      Alert.alert("Extension Failed", message);
+      // EXTENSION_BLOCKED: the car is booked for another trip soon after this one.
+      Alert.alert(
+        err?.response?.data?.code === "EXTENSION_BLOCKED" ? "Can't extend that long" : "Extension Failed",
+        message,
+      );
     } finally {
       setIsExtending(false);
     }
@@ -645,7 +649,19 @@ useBookingSocket({
                         <Text style={styles.qdName}>
                           {activeBooking.driver?.name ?? "Assigning driver..."}
                         </Text>
-                        {(activeBooking.driver as any)?.driverProfile && (
+                        {/* The fleet car reserved for this trip is the one that comes. */}
+                        {activeBooking.vehicle ? (
+                          <>
+                            <Text style={styles.qdBio}>
+                              {activeBooking.vehicle.color} {activeBooking.vehicle.brand} {activeBooking.vehicle.model}
+                            </Text>
+                            <Text style={styles.qdBio}>
+                              {activeBooking.vehicle.plateNumber
+                                ? `Plate: ${activeBooking.vehicle.plateNumber}`
+                                : `Fleet car ${activeBooking.vehicle.code}`}
+                            </Text>
+                          </>
+                        ) : (activeBooking.driver as any)?.driverProfile && (
                           <>
                             <Text style={styles.qdBio}>
                               {

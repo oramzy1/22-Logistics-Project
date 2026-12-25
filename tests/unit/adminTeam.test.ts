@@ -211,9 +211,9 @@ describe('refunds', () => {
 });
 
 describe('Settings switches', () => {
-  it('are on until an admin turns them off', async () => {
+  it('keep their defaults until an admin changes them', async () => {
     h.prisma.appSettings.findMany.mockResolvedValue([]);
-    expect(await getSwitches()).toEqual({ allow_business_registration: true, require_email_verification: true });
+    expect(await getSwitches()).toEqual({ allow_business_registration: true, require_email_verification: true, fleet_enforce: false, fleet_selection: false });
     h.prisma.appSettings.findMany.mockResolvedValue([{ key: 'require_email_verification', value: 'false' }]);
     expect((await getSwitches()).require_email_verification).toBe(false);
   });

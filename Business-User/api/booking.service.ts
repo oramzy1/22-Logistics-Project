@@ -35,6 +35,9 @@ export type BookingPayload = {
   interstateLGA?: string;
   /** Staff only: record under the company or the personal account. */
   tripProfile?: "COMPANY" | "PERSONAL";
+  /** Fleet (only used when the admin lets customers choose their car). */
+  vehicleId?: string;
+  vehicleSpec?: { type?: string; brand?: string; model?: string; color?: string };
 };
 
 export const BookingService = {
