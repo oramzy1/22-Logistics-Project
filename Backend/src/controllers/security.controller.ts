@@ -3,7 +3,7 @@ import jwt from "jsonwebtoken";
 import QRCode from "qrcode";
 import prisma from "../lib/prisma";
 import { verifyChallengeToken } from "../lib/jwt";
-import { buildSession, sessionInclude, wrongAppMessage } from "../lib/session";
+import { buildSession, SESSION_DAY_OPTIONS, sessionInclude, sessionToken, wrongAppMessage } from "../lib/session";
 import { generateTotpSecret, matchTotp, otpauthUrl } from "../lib/totp";
 import {
   decryptSecret, deviceForBiometric, encryptSecret, findDevice, getSecurity, methodsOf, newRecoveryCodes,
@@ -83,16 +83,19 @@ async function currentUser(req: AuthRequest) {
 
 export const getSecuritySettings = handle<AuthRequest>("getSecuritySettings", async (req, res) => {
   const user = await currentUser(req);
-  const [security, devices, current] = await Promise.all([
+  const [security, devices, current, prefs] = await Promise.all([
     getSecurity(user.id),
     prisma.trustedDevice.findMany({ where: { userId: user.id }, orderBy: { lastUsedAt: "desc" }, take: 20 }),
     findDevice(user.id, req.header("x-device-token")),
+    prisma.user.findUnique({ where: { id: user.id }, select: { sessionDays: true } }),
   ]);
   res.json({
     email: security?.emailEnabled ?? false,
     totp: security?.totpEnabled ?? false,
     verifyEveryDays: security?.verifyEveryDays ?? 30,
     verifyEveryOptions: VERIFY_EVERY_OPTIONS,
+    sessionDays: prefs?.sessionDays ?? 1,
+    sessionOptions: SESSION_DAY_OPTIONS,
     recoveryCodesLeft: security?.recoveryCodes.length ?? 0,
     devices: devices.map((d) => ({
       id: d.id, name: d.name, platform: d.platform, biometric: !!d.biometricHash,
@@ -175,6 +178,18 @@ export const setVerifyEvery = handle<AuthRequest>("setVerifyEvery", async (req, 
     where: { userId }, update: { verifyEveryDays: days }, create: { userId, verifyEveryDays: days },
   });
   res.json({ message: "Saved", verifyEveryDays: days });
+});
+
+/**
+ * How long the apps stay signed in. Takes effect straight away: the app gets
+ * a new token with the new lifetime.
+ */
+export const setSessionLength = handle<AuthRequest>("setSessionLength", async (req, res) => {
+  const days = req.body?.days;
+  if (!SESSION_DAY_OPTIONS.includes(days)) throw new SecurityError("Please choose one of the listed options");
+  if (req.user!.role === "ADMIN") throw new SecurityError("Admin sign-ins always last 8 hours.");
+  const user = await prisma.user.update({ where: { id: req.user!.id }, data: { sessionDays: days } });
+  res.json({ message: "Saved", sessionDays: days, token: sessionToken(user) });
 });
 
 /** Signed in within the last 10 minutes, so no extra proof is needed. */

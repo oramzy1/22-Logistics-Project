@@ -56,6 +56,7 @@ import {
   addVehicles, deleteVehicle, getFleet, moveBookingVehicle, releaseBookingDriver, setVehicleDrivers, updateFleetConfig,
   updateVehicle, updateVehicleGroup,
 } from "../controllers/fleet.controller";
+import { adminCheckBookingFlight, adminUpdateBookingFlight } from "../controllers/flight.controller";
 
 const router = Router();
 
@@ -145,6 +146,8 @@ router.delete("/fleet/vehicles/:id", can("fleet"), deleteVehicle);
 router.put("/fleet/vehicles/:id/drivers", can("fleet"), setVehicleDrivers);
 router.patch("/bookings/:id/vehicle", can("fleet", "bookings"), moveBookingVehicle);
 router.post("/bookings/:id/release-driver", can("bookings", "drivers"), releaseBookingDriver);
+router.patch("/bookings/:id/flight", can("bookings"), adminUpdateBookingFlight);
+router.post("/bookings/:id/flight/check", can("bookings"), adminCheckBookingFlight);
 
 // Admin team
 router.get("/team", can("admins"), listTeam);

@@ -38,6 +38,8 @@ import {
 } from "../lib/fleet";
 import { dispatchNewRide, nudgeFleetLevel, nudgeWaitlist } from "../lib/fleetDispatch";
 import { waitlistPayload } from "./fleet.controller";
+import { flightFieldsForNewBooking } from "./flight.controller";
+import { findTerminal } from "../lib/airports";
 
 
 const ADVANCE_BOOKING_HOURS = 2;
@@ -326,6 +328,15 @@ if (rideHours) {
       }
     }
 
+    // Airport schedules: the terminal chosen, the stop in the middle of a round
+    // trip, and the flight (looked up now; never blocks the booking).
+    const isAirport = packageType === "Airport Schedule";
+    const terminal = isAirport ? findTerminal(req.body.airportTerminal) : null;
+    if (isAirport && req.body.airportTerminal != null && !terminal)
+      return res.status(400).json({ message: "Please choose an airport from the list." });
+    const viaAddress = isAirport && typeof req.body.viaAddress === "string" && req.body.viaAddress.trim() ? req.body.viaAddress.trim().slice(0, 300) : null;
+    const flightFields = await flightFieldsForNewBooking(req.body, packageType);
+
     const paymentRef = `22LOG-${Date.now()}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
 
     // Unique, CSPRNG tracking id, e.g. LOG-48213907
@@ -392,6 +403,9 @@ if (rideHours) {
         memberId: business?.memberId ?? null,
         department: business?.department ?? null,
         airportService: packageType === "Airport Schedule" ? airportService : null,
+        airportTerminal: terminal?.id ?? null,
+        viaAddress,
+        ...flightFields,
         multiDayTripType: multiDayTripType ?? null,
         expectedDropoffAt: expectedDropoffAt ? new Date(expectedDropoffAt) : null,
         promoCode: appliedPromo,

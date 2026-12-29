@@ -322,6 +322,7 @@ export const emitToAdmin = (event: AdminDashboardEvent, data: object) => {
 
 export type AdminDashboardEvent =
   | "admin:new_booking"
+  | "admin:flight_alert"
   | "admin:booking_cancelled"
   | "admin:booking_completed"
   | "admin:driver_online"

@@ -22,6 +22,7 @@ import securityRoutes from "./routes/security.routes";
 import { checkTripDelays } from "./lib/tripDelayMonitor";
 import { startKeepAlive } from "./lib/keepAlive";
 import { runReminderCheck } from "./lib/reminderSchedule";
+import { checkDueFlights } from "./lib/flights/flightMonitor";
 import { checkFleetLevel, processWaitlist } from "./lib/fleetDispatch";
 
 process.on("unhandledRejection", (reason) => {
@@ -48,6 +49,8 @@ setInterval(safe(runReminderCheck), 60 * 1000);
 // Fleet: tell customers when a saved trip can be booked; alert admins when few cars are free.
 setInterval(safe(processWaitlist), 5 * 60 * 1000);
 setInterval(safe(checkFleetLevel), 5 * 60 * 1000);
+// Flight status for paid airport bookings (each booking decides when it's next due).
+setInterval(safe(checkDueFlights), 5 * 60 * 1000);
 app.use(cors());
 
 app.use("/api/payments", paymentRoutes);

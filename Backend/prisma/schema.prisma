@@ -46,6 +46,9 @@ model User {
   auditLogs  AdminAuditLog[] @relation("AdminAuditLogs")
 
   pushToken String? // for Expo push notifications
+  // How long the apps stay signed in, chosen by the user. 0 = sign in every
+  // time the app is opened. Admin sessions are always 8 hours.
+  sessionDays Int @default(1)
 
   bookingsAsCustomer Booking[]      @relation("CustomerBookings")
   bookingsAsDriver   Booking[]      @relation("DriverBookings")
@@ -261,6 +264,27 @@ expectedDropoffAt DateTime?
   vehicleChosen Boolean       @default(false)
   plannedEndAt  DateTime?
 
+  // Airport schedules: the terminal chosen, and for round trips the stop in
+  // the middle (the airport, or the customer's destination).
+  airportTerminal String?
+  viaAddress      String?
+
+  // Flight tracking (AeroDataBox). flightDirection: ARRIVAL = lands at PH,
+  // DEPARTURE = leaves PH. flightState is our own short list (lib/flights).
+  flightNumber      String?
+  flightDate        String?   // YYYY-MM-DD, local date of the flight
+  flightDirection   String?
+  flightAirline     String?
+  flightRoute       String?   // e.g. "Abuja (ABV) → Port Harcourt (PHC)"
+  flightState       String?
+  flightScheduledAt DateTime? // scheduled landing / take-off at PH
+  flightEstimatedAt DateTime? // latest estimate (revised, predicted or actual)
+  flightTerminal    String?
+  flightVerified    Boolean   @default(false)
+  flightCheckedAt   DateTime?
+  flightNextCheckAt DateTime?
+  flightNote        String?   // last automatic action, shown to admins
+
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
@@ -271,6 +295,8 @@ expectedDropoffAt DateTime?
   stops         TripStop[]
   upgrade       TripUpgrade?
   review        DriverReview?
+
+  @@index([flightNextCheckAt])
 }
 
 model TripExtension {

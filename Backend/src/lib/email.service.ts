@@ -589,6 +589,13 @@ const PLAY_STORE_URL =
   "https://play.google.com/store/apps/details?id=com.vendoramarketplace.logistics";
 const APP_STORE_URL = process.env.APP_STORE_URL ?? "https://apps.apple.com/app/22logistics/id6849325346";
 
+/** Black two-line store badge (email-safe: no SVG, styled like the official badges). */
+const storeBadge = (href: string, small: string, big: string) => `
+  <a href="${escapeHtml(href)}" target="_blank" rel="noopener" style="display:inline-block;margin:6px;padding:7px 16px 8px;background:#000;border:1px solid #A6A6A6;border-radius:9px;color:#fff;text-decoration:none;text-align:left;min-width:132px;font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif">
+    <span style="display:block;font-size:10px;line-height:12px;letter-spacing:.3px">${small}</span>
+    <span style="display:block;font-size:18px;line-height:22px;font-weight:600">${big}</span>
+  </a>`;
+
 const MEMBER_ROLE_TEXT: Record<string, string> = {
   ADMIN: "Company Administrator (manage staff, view all company schedules, reports and invoices)",
   MANAGER: "Manager (schedule rides and view your department's schedules and reports)",
@@ -607,8 +614,6 @@ export const sendBusinessInviteEmail = async (
     expiresAt: Date;
   },
 ) => {
-  const btn = (href: string, label: string) =>
-    `<a href="${escapeHtml(href)}" style="display:inline-block;margin:6px;padding:12px 20px;background:#0B1B2B;color:#E4C77B;text-decoration:none;border-radius:10px;font-weight:700">${label}</a>`;
   sendEmail(
     email,
     `${d.companyName} invited you to 22Logistics`,
@@ -637,8 +642,8 @@ export const sendBusinessInviteEmail = async (
         </p>
       </div>
       <div style="text-align:center">
-        ${btn(PLAY_STORE_URL, "Get it on Google Play")}
-        ${APP_STORE_URL ? btn(APP_STORE_URL, "Download on the App Store") : ""}
+        ${storeBadge(APP_STORE_URL, "Download on the", "App Store")}
+        ${storeBadge(PLAY_STORE_URL, "GET IT ON", "Google Play")}
       </div>
       <p style="color:#374151;text-align:center;margin:24px 0 4px">Your invitation code</p>
       <div style="font-size:32px;font-weight:800;letter-spacing:6px;color:#E4C77B;text-align:center;padding:8px 0 16px">
@@ -740,4 +745,16 @@ export const sendAdminFleetLowEmail = async (email: string, freeNow: number, act
       `<p style="color:#374151;line-height:1.6">Only <strong>${freeNow}</strong> of ${active} active car${active === 1 ? "" : "s"} are free right now (alert level: fewer than ${threshold}). New bookings may be refused until cars come back.</p>
        <p style="color:#374151;line-height:1.6">Check the Fleet page in the admin dashboard: cars in maintenance, cars without drivers, and trips running late.</p>`,
     ),
+  );
+
+/** A tracked flight changed in a way the customer or an admin must know about. */
+export const sendFlightAlertEmail = async (email: string, subject: string, heading: string, lines: string[]) =>
+  sendEmail(
+    email,
+    subject,
+    simpleEmail(
+      escapeHtml(heading),
+      lines.map((l) => `<p style="color:#374151;line-height:1.6">${escapeHtml(l)}</p>`).join(""),
+    ),
+    lines.join("\n\n"),
   );

@@ -59,3 +59,9 @@ export const registerLimiter = rateLimit({
     message: "Too many accounts created. Try again later.",
   },
 });
+// Each flight lookup costs paid API units; results are also cached for 10 minutes.
+export const flightLookupLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  message: { message: "Too many flight lookups. Please try again in a few minutes." },
+});

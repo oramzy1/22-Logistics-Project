@@ -5,6 +5,8 @@ import { authenticate, authorize } from '../middlewares/auth.middleware';
 import { validatePromoCode } from '../controllers/admin.controller';
 import { bookFromWaitlist } from '../controllers/booking.controller';
 import { cancelWaitlist, checkAvailability, getFleetPublicConfig, listWaitlist, saveWaitlist } from '../controllers/fleet.controller';
+import { getAirports, lookupFlightForBooking, updateBookingFlight } from '../controllers/flight.controller';
+import { flightLookupLimiter } from '../middlewares/rateLimiter';
 
 const router = Router();
 
@@ -20,6 +22,10 @@ router.get('/fleet/waitlist', customer, listWaitlist);
 router.post('/fleet/waitlist', customer, saveWaitlist);
 router.delete('/fleet/waitlist/:id', customer, cancelWaitlist);
 router.post('/fleet/waitlist/:id/book', customer, bookFromWaitlist);
+// Airport schedules: airports to choose from, and flight lookups.
+router.get('/airports', getAirports);
+router.post('/flights/lookup', customer, flightLookupLimiter, lookupFlightForBooking);
+router.patch('/:id/flight', customer, updateBookingFlight);
 router.get('/', getBookings);
 router.get('/promos/available', authenticate, getAvailablePromos);
 router.get('/:id', getBookingById);

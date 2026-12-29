@@ -1,7 +1,7 @@
 import { Router } from "express";
 import {
   confirmTotp, disableBiometric, disableMethod, enableBiometric, enableEmail, getSecuritySettings,
-  regenerateRecoveryCodes, removeDevice, sendSettingsCode, setVerifyEvery, startTotp,
+  regenerateRecoveryCodes, removeDevice, sendSettingsCode, setSessionLength, setVerifyEvery, startTotp,
 } from "../controllers/security.controller";
 import { authenticate, authorize } from "../middlewares/auth.middleware";
 import { securityCodeLimiter, securitySendLimiter } from "../middlewares/rateLimiter";
@@ -19,6 +19,7 @@ router.post("/totp/confirm", securityCodeLimiter, confirmTotp);
 router.post("/disable", securityCodeLimiter, disableMethod);
 router.post("/recovery-codes", securityCodeLimiter, regenerateRecoveryCodes);
 router.patch("/verify-every", setVerifyEvery);
+router.patch("/session", setSessionLength);
 router.post("/biometric/enable", authorize(["INDIVIDUAL", "BUSINESS", "DRIVER"]), securityCodeLimiter, enableBiometric);
 router.post("/biometric/disable", disableBiometric);
 router.delete("/devices/:id", removeDevice);
