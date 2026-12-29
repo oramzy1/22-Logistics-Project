@@ -206,6 +206,17 @@ export function AdminLayout() {
         action: { label: "Open Fleet", onClick: () => { window.location.href = "/fleet"; } },
       });
     });
+    // ── Flight changes on airport trips (Backend lib/flights/flightMonitor.ts) ─────
+    socket.on("admin:flight_alert", (payload: { bookingId: string; trackingId: string | null; change: string; title: string; message: string; state: string }) => {
+      qc.invalidateQueries({ queryKey: ["bookings"] });
+      qc.invalidateQueries({ queryKey: ["booking", payload.bookingId] });
+      const serious = payload.change === "CANCELLED" || payload.change === "DIVERTED" || /decision|could not|couldn't/i.test(payload.message);
+      (serious ? toast.error : toast.warning)(payload.title, {
+        description: `${payload.trackingId ? `Trip ${payload.trackingId}: ` : ""}${payload.message}`,
+        duration: serious ? 30000 : 15000,
+        action: { label: "Open booking", onClick: () => { window.location.href = `/bookings?${new URLSearchParams({ ...(payload.trackingId ? { q: payload.trackingId } : {}), id: payload.bookingId })}`; } },
+      });
+    });
     socket.on("admin:error", (err: AdminSocketPayloads["admin:error"]) => {
       console.warn("Admin socket error:", err.message);
     });

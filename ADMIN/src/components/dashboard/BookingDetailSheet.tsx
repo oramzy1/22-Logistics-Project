@@ -43,6 +43,7 @@ import { toast } from "sonner";
 
 import type { LucideIcon } from "lucide-react";
 import type { AdminBooking, AdminDriver } from "@/types/api";
+import { FlightPanel } from "@/components/dashboard/FlightPanel";
 interface BookingDetailSheetProps {
   booking: AdminBooking | null;
   open: boolean;
@@ -227,6 +228,9 @@ export function BookingDetailSheet({
               </div>
             )}
 
+            {/* Flight (airport trips) */}
+            <FlightPanel booking={b} canEdit={can("bookings")} />
+
             {/* Trip details */}
             <div className="space-y-3">
               <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
@@ -240,6 +244,15 @@ export function BookingDetailSheet({
                     <p className="font-medium">{b.pickupAddress}</p>
                   </div>
                 </div>
+                {b.viaAddress && (
+                  <div className="flex gap-3">
+                    <MapPin className="h-4 w-4 text-blue-500 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-xs text-muted-foreground">Via</p>
+                      <p className="font-medium">{b.viaAddress}</p>
+                    </div>
+                  </div>
+                )}
                 <div className="flex gap-3">
                   <MapPin className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
                   <div>

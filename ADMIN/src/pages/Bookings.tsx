@@ -34,9 +34,12 @@ import { serviceSummary } from "@/lib/tripLabels";
 
 import type { AdminBooking } from "@/types/api";
 const Bookings = () => {
+  // Links from alerts: /bookings?q=<tracking id>&id=<booking id> opens that booking.
+  const linked = new URLSearchParams(window.location.search);
   const [params, setParams] = useState<Record<string, string>>({
     page: "1",
     limit: "20",
+    ...(linked.get("q") ? { search: linked.get("q")! } : {}),
   });
   const location = useLocation();
   const { data, isLoading } = useBookings(params);
@@ -49,6 +52,20 @@ const Bookings = () => {
   const currentPage = parseInt(params.page);
   const limit = parseInt(params.limit);
   const totalPages = Math.ceil(total / limit);
+
+  // Keep the open sheet in step with the list (flight checks, car moves...).
+  const shownBooking = selectedBooking ? bookings.find((b) => b.id === selectedBooking.id) ?? selectedBooking : null;
+
+  useEffect(() => {
+    const id = linked.get("id");
+    if (!id || !bookings.length) return;
+    const found = bookings.find((b) => b.id === id);
+    if (found) {
+      setSelectedBooking(found);
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookings]);
 
   useEffect(() => {
     const id = location.state?.highlightId;
@@ -371,8 +388,8 @@ const Bookings = () => {
         </div>
       </div>
       <BookingDetailSheet
-        booking={selectedBooking}
-        open={!!selectedBooking}
+        booking={shownBooking}
+        open={!!shownBooking}
         onClose={() => setSelectedBooking(null)}
       />
     </div>

@@ -11,8 +11,6 @@ import {
   CheckCircle2,
   MapPin,
   Star,
-  Apple,
-  Play,
   Sparkles,
   Zap,
   Smile,
@@ -24,6 +22,7 @@ import {
 } from "lucide-react";
 import { useState } from "react"; 
 import { SiteLayout } from "@/components/site/SiteLayout";
+import { StoreBadges } from "@/components/site/StoreBadges";
 import { SectionHeader } from "@/components/site/SectionHeader";
 import { IconTile } from "@/components/ui/icon-tile";
 import heroCar from "@/assets/herocar.png";
@@ -547,24 +546,7 @@ function DownloadCTA() {
           <p className="mt-3 max-w-md text-white/85">
             Schedule, track, and manage every trip from one beautifully simple mobile experience.
           </p>
-          <div className="mt-6 flex flex-wrap gap-3">
-            <a
-              href="https://apps.apple.com/app/22logistics/id6849325346"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-md bg-black px-4 py-3 text-sm font-semibold"
-            >
-              <Apple size={18} /> App Store
-            </a>
-            <a
-              href="https://play.google.com/store/apps/details?id=com.vendoramarketplace.logistics"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-md bg-black px-4 py-3 text-sm font-semibold"
-            >
-              <Play size={18} /> Google Play
-            </a>
-          </div>
+          <StoreBadges size="lg" className="mt-6" />
         </div>
         <div className="flex justify-center md:justify-end">
           <img

@@ -81,6 +81,22 @@ export type Booking = {
 export type AdminBooking = Booking & {
   vehicle?: { id: string; code: string; brand: string; model: string; type: VehicleType; color: string; plateNumber: string | null } | null;
   vehicleChosen?: boolean;
+  /** Airport trips: terminal, round-trip middle stop and the tracked flight (Backend lib/flights). */
+  airportTerminal?: string | null;
+  viaAddress?: string | null;
+  flightNumber?: string | null;
+  flightDate?: string | null;
+  flightDirection?: "ARRIVAL" | "DEPARTURE" | null;
+  flightAirline?: string | null;
+  flightRoute?: string | null;
+  flightState?: string | null;
+  flightScheduledAt?: string | null;
+  flightEstimatedAt?: string | null;
+  flightTerminal?: string | null;
+  flightVerified?: boolean;
+  flightCheckedAt?: string | null;
+  flightNextCheckAt?: string | null;
+  flightNote?: string | null;
   business?: { companyName: string } | null;
   member?: { name: string; role: "ADMIN" | "MANAGER" | "STAFF" } | null;
   department?: string | null;
