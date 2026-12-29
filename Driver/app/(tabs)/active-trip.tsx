@@ -34,6 +34,8 @@ import apiClient from "@/api/api";
 
 import {
   airportServiceLabel,
+  flightSummary,
+  flightStateColor,
   isAirportTrip,
   multiDayTripLabel,
 } from "@/src/utils/tripLabels";
@@ -393,6 +395,16 @@ const fetchStops = async (bookingId: string) => {
                   "Not specified"
                 }
                 color={themeColors.text}
+              />
+            ) : null}
+            {activeTrip.viaAddress ? (
+              <DetailRow label="Via" value={activeTrip.viaAddress} color={themeColors.text} />
+            ) : null}
+            {activeTrip.flightNumber ? (
+              <DetailRow
+                label="Flight"
+                value={[flightSummary(activeTrip), activeTrip.flightRoute, activeTrip.flightNote].filter(Boolean).join("\n")}
+                color={flightStateColor(activeTrip.flightState)}
               />
             ) : null}
             <DetailRow

@@ -5,6 +5,7 @@ import { useBookings } from "@/context/BookingContext";
 import { CancelRideFlow } from "@/src/ui/CancelRideFlow";
 import { EndTripFlow } from "@/src/ui/EndTripFlow";
 import { LiveSkeleton } from "@/src/ui/skeletons/LiveSkeleton";
+import { FlightStatusCard } from "@/src/ui/airport/FlightStatusCard";
 import { getRideTimeLabel, getRideTimeRemaining } from "@/src/utils/rideTimer";
 import { router, useLocalSearchParams } from "expo-router";
 import { useUnreadTripMessages } from "@/hooks/useUnreadTripMessages";
@@ -621,18 +622,32 @@ useBookingSocket({
                       </View>
                     </View>
                     <View style={styles.routeLine} />
+                    {activeBooking.viaAddress ? (
+                      <>
+                        <View style={styles.routeRow}>
+                          <View style={[styles.dot, { backgroundColor: "#3B82F6" }]} />
+                          <View style={{ flex: 1, marginLeft: 16 }}>
+                            <Text style={styles.routeSub}>Then</Text>
+                            <Text style={styles.routeVal}>{activeBooking.viaAddress}</Text>
+                          </View>
+                        </View>
+                        <View style={styles.routeLine} />
+                      </>
+                    ) : null}
                     <View style={styles.routeRow}>
                       <View
                         style={[styles.dot, { backgroundColor: "#EF4444" }]}
                       />
                       <View style={{ flex: 1, marginLeft: 16 }}>
-                        <Text style={styles.routeSub}>Destination</Text>
+                        <Text style={styles.routeSub}>{activeBooking.viaAddress ? "Back to" : "Destination"}</Text>
                         <Text style={styles.routeVal}>
                           {activeBooking.dropoffAddress}
                         </Text>
                       </View>
                     </View>
                   </View>
+
+                  <FlightStatusCard booking={activeBooking} />
 
                   {/* Quick Driver Card */}
                   <View style={styles.quickDriverCard}>

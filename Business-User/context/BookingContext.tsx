@@ -5,6 +5,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import { AppState, AppStateStatus } from "react-native";
@@ -57,6 +58,20 @@ export type Booking = {
   trackingId: string;
   addOns?: string[];
   fuelAddOnAmount?: number | null;
+  /** Airport trips: the terminal, the middle leg of a round trip, and the tracked flight. */
+  airportTerminal?: string | null;
+  viaAddress?: string | null;
+  flightNumber?: string | null;
+  flightDirection?: "ARRIVAL" | "DEPARTURE" | null;
+  flightAirline?: string | null;
+  flightRoute?: string | null;
+  flightState?: string | null;
+  flightScheduledAt?: string | null;
+  flightEstimatedAt?: string | null;
+  flightTerminal?: string | null;
+  flightVerified?: boolean;
+  flightCheckedAt?: string | null;
+  flightNote?: string | null;
   driver?: {
     name: string;
     phone: string;
@@ -144,6 +159,7 @@ const ACTIVE_STATUSES: BookingStatus[] = [
 export function BookingProvider({ children }: { children: React.ReactNode }) {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const loadedOnce = useRef(false);
   const [error, setError] = useState<string | null>(null);
     const {
     token,
@@ -155,13 +171,17 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
       if (isAuthLoading || !isAuthenticated || !token) {
       setBookings([]);
       setError(null);
+      loadedOnce.current = false;
       return;
     }
-    setIsLoading(true);
+    // Skeletons only on the first load; later refreshes (tab focus, sockets)
+    // keep the current list on screen so switching tabs stays smooth.
+    if (!loadedOnce.current) setIsLoading(true);
     setError(null);
     try {
       const data = await BookingService.getAll();
       setBookings(data);
+      loadedOnce.current = true;
     } catch (err: any) {
       setError(err?.response?.data?.message ?? "Failed to load bookings");
     } finally {

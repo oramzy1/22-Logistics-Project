@@ -26,6 +26,8 @@ interface AuthUser {
   role: Role;
   avatarUrl?: string;
   businessProfile?: { logoUrl?: string } | null;
+  /** "Stay signed in" choice in days; 0 = sign in every time the app opens. */
+  sessionDays?: number;
 }
 
 interface AuthContextType {
@@ -40,10 +42,14 @@ interface AuthContextType {
   clearAuthData: () => Promise<void>;
   refreshUser: () => Promise<void>;
   updateUser: (updates: Partial<AuthUser>) => Promise<void>;
+  /** Saves a new "stay signed in" choice and the token issued for it. */
+  setSessionLength: (days: number, newToken: string) => Promise<void>;
   continueAsGuest: () => void;
   isGuest: boolean;
   signOut: () => Promise<void>;
 }
+
+const SESSION_DAYS_KEY = "session_days";
 
 const AuthContext = createContext<AuthContextType>({} as AuthContextType);
 
@@ -69,7 +75,12 @@ export function AuthProvider({
 useEffect(() => {
   const loadFromStorage = async () => {
     try {
-      const storedToken = await AsyncStorage.getItem('token');
+      // "Sign in every time": the last session ends when the app closes.
+        if ((await AsyncStorage.getItem(SESSION_DAYS_KEY)) === "0") {
+          await AsyncStorage.multiRemove(["token", "user"]);
+          return;
+        }
+        const storedToken = await AsyncStorage.getItem('token');
       const storedUser = await AsyncStorage.getItem('user');
       if (storedToken && storedUser) {
         const parsedUser: AuthUser = JSON.parse(storedUser);
@@ -90,6 +101,8 @@ useEffect(() => {
     async (newToken: string, newUser: AuthUser) => {
       await AsyncStorage.setItem("token", newToken);
       await AsyncStorage.setItem("user", JSON.stringify(newUser));
+      if (typeof newUser.sessionDays === "number")
+        await AsyncStorage.setItem(SESSION_DAYS_KEY, String(newUser.sessionDays));
       setToken(newToken);
       setIsAuthenticated(true);
       setUser(newUser);
@@ -101,6 +114,7 @@ useEffect(() => {
   const clearAuthData = useCallback(async () => {
     await AsyncStorage.removeItem("token");
     await AsyncStorage.removeItem("user");
+    await AsyncStorage.removeItem(SESSION_DAYS_KEY);
      try {
     const hasUser = GoogleSignin.hasPreviousSignIn();
 
@@ -155,6 +169,17 @@ useEffect(() => {
 
 
 
+  const setSessionLength = useCallback(async (days: number, newToken: string) => {
+    await AsyncStorage.multiSet([["token", newToken], [SESSION_DAYS_KEY, String(days)]]);
+    setToken(newToken);
+    setUser((prev) => {
+      if (!prev) return prev;
+      const updated = { ...prev, sessionDays: days };
+      AsyncStorage.setItem("user", JSON.stringify(updated));
+      return updated;
+    });
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{
@@ -169,6 +194,7 @@ useEffect(() => {
         clearAuthData,
         refreshUser,
         updateUser,
+        setSessionLength,
         continueAsGuest,
         isGuest,
         signOut,

@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useRef } from "react";
 import {
   View,
   StyleSheet,
@@ -25,11 +25,14 @@ export default function TripHistoryScreen() {
 
   const styles = createStyles(themeColors);
 
+  // Skeleton only the first time; refreshes on tab focus keep the list on screen.
+  const loadedOnce = useRef(false);
   const fetchHistory = async () => {
     try {
-      setLoading(true);
+      if (!loadedOnce.current) setLoading(true);
       const data = await DriverService.getTripHistory();
       setTrips(data);
+      loadedOnce.current = true;
     } catch (error) {
       console.log("Error fetching history");
     } finally {

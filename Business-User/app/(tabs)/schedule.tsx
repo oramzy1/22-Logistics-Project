@@ -61,6 +61,9 @@ import { FleetPicker, type FleetChoice } from "@/src/ui/fleet/FleetPicker";
 import { FleetBusySheet } from "@/src/ui/fleet/FleetBusySheet";
 import { SavedTrips } from "@/src/ui/fleet/SavedTrips";
 import { FleetService, fleetBusy, type FleetBusy, type FleetSlot } from "@/api/fleet.service";
+import { FlightLookup } from "@/src/ui/airport/FlightLookup";
+import { localDate, type FlightInfo } from "@/api/flight.service";
+import { PH_AIRPORTS, findTerminal } from "@/src/utils/airports";
 
 export type PriceLine = { key: string; label: string; amount: number; detail?: string };
 const naira = (n: number) => `₦${Math.round(n).toLocaleString()}`;
@@ -149,6 +152,16 @@ const [multiDayTripType, setMultiDayTripType] =
   useState<MultiDayTripType>("INTRA_STATE");
 
 const [multiDayCount, setMultiDayCount] = useState(1);
+
+// Airport schedules: the terminal, where a round trip starts, whether it ends
+// where it started, a separate final drop-off, and the flight.
+const [airportTerminal, setAirportTerminal] = useState<string | null>(null);
+const [roundTripStart, setRoundTripStart] = useState<"LOCATION" | "AIRPORT">("LOCATION");
+const [sameReturn, setSameReturn] = useState(true);
+const [returnStreet, setReturnStreet] = useState("");
+const [returnLGA, setReturnLGA] = useState("");
+const [flightNumber, setFlightNumber] = useState("");
+const [flightInfo, setFlightInfo] = useState<FlightInfo | null>(null);
 // Asked only for 1-day intra-state multi-day trips; one-way makes fuel mandatory.
 const [tripDirection, setTripDirection] = useState<"ONE_WAY" | "ROUND_TRIP" | null>(null);
 
@@ -368,9 +381,150 @@ const validatePickupSelection = (
         .filter(Boolean)
         .join(", ");
 
+  // ── Airport schedules: who is picked up where ──
+  // Pick-up:     airport → destination (drop-off fields)
+  // Drop-off:    pick-up address → airport
+  // Round trip from my location: pick-up → airport → back (or a final drop-off)
+  // Round trip from the airport: airport → destination (drop-off fields) → back to the airport (or a final drop-off: return fields)
+  const terminal = findTerminal(airportTerminal);
+  const addressOf = (street: string, lga: string) =>
+    [street.trim(), lga && `${lga} LGA`, "Rivers State"].filter(Boolean).join(", ");
+  const airportRoute = (() => {
+    const airport = terminal?.name ?? "";
+    if (airportService === "AIRPORT_PICKUP")
+      return {
+        needs: { pickup: false, dropoff: true, ret: false },
+        labels: { pickup: "pick-up", dropoff: "destination", ret: "final drop-off" },
+        pickupAddress: airport, dropoffAddress: addressOf(dropoffStreet, dropoffLGA), viaAddress: undefined as string | undefined,
+        pickupLGA: undefined as string | undefined, dropoffLGA: dropoffLGA || undefined,
+      };
+    if (airportService === "AIRPORT_DROPOFF")
+      return {
+        needs: { pickup: true, dropoff: false, ret: false },
+        labels: { pickup: "pick-up", dropoff: "drop-off", ret: "final drop-off" },
+        pickupAddress: addressOf(pickupStreet, pickupLGA), dropoffAddress: airport, viaAddress: undefined,
+        pickupLGA: pickupLGA || undefined, dropoffLGA: undefined,
+      };
+    if (roundTripStart === "LOCATION")
+      return {
+        needs: { pickup: true, dropoff: !sameReturn, ret: false },
+        labels: { pickup: "pick-up", dropoff: "final drop-off", ret: "final drop-off" },
+        pickupAddress: addressOf(pickupStreet, pickupLGA),
+        dropoffAddress: sameReturn ? addressOf(pickupStreet, pickupLGA) : addressOf(dropoffStreet, dropoffLGA),
+        viaAddress: airport,
+        pickupLGA: pickupLGA || undefined, dropoffLGA: (sameReturn ? pickupLGA : dropoffLGA) || undefined,
+      };
+    return {
+      needs: { pickup: false, dropoff: true, ret: !sameReturn },
+      labels: { pickup: "pick-up", dropoff: "destination", ret: "final drop-off" },
+      pickupAddress: airport,
+      dropoffAddress: sameReturn ? airport : addressOf(returnStreet, returnLGA),
+      viaAddress: addressOf(dropoffStreet, dropoffLGA),
+      pickupLGA: dropoffLGA || undefined, dropoffLGA: sameReturn ? undefined : returnLGA || undefined,
+    };
+  })();
+
   const handleLGASelect = (which: "pickup" | "dropoff", lga: string | null) => {
     if (which === "pickup") setPickupLGA(lga ?? "");
     else setDropoffLGA(lga ?? "");
+  };
+
+  // Location fields for airport schedules (see airportRoute above).
+  const renderAirportLocations = () => {
+    const lgaOptions = STANDARD_SERVICE_LGAS;
+    const pin = <MapPinned size={18} color="#9CA3AF" />;
+    const airportPicker = (
+      <DropdownInput
+        label={airportService === "AIRPORT_DROPOFF" ? "Airport you're headed to" : airportService === "AIRPORT_PICKUP" ? "Airport you're arriving at" : "Airport"}
+        placeholder="Select airport (Port Harcourt)"
+        value={airportTerminal}
+        onSelect={(v: string) => setAirportTerminal(v)}
+        options={PH_AIRPORTS.map((a) => ({ label: `${a.short} · ${a.flights}`, value: a.id }))}
+      />
+    );
+    const pickupField = (
+      <LocationInput
+        label="Pick-up Location"
+        placeholder="Enter street / area name"
+        leftIcon={pin}
+        street={pickupStreet}
+        lga={pickupLGA}
+        options={lgaOptions}
+        onStreetChange={setPickupStreet}
+        unavailable={riversBlocked}
+        onLGASelect={(lga) => handleLGASelect("pickup", lga)}
+      />
+    );
+    const dropoffField = (label: string) => (
+      <LocationInput
+        label={label}
+        placeholder="Enter street / area name"
+        leftIcon={pin}
+        street={dropoffStreet}
+        lga={dropoffLGA}
+        options={lgaOptions}
+        onStreetChange={setDropoffStreet}
+        unavailable={riversBlocked}
+        onLGASelect={(lga) => handleLGASelect("dropoff", lga)}
+      />
+    );
+
+    if (airportService === "AIRPORT_PICKUP")
+      return <>{airportPicker}{dropoffField("Destination")}</>;
+    if (airportService === "AIRPORT_DROPOFF")
+      return <>{pickupField}{airportPicker}</>;
+
+    return (
+      <>
+        <DropdownInput
+          label="Where does the trip start?"
+          placeholder="Select starting point"
+          value={roundTripStart}
+          onSelect={(v: "LOCATION" | "AIRPORT") => setRoundTripStart(v)}
+          options={[
+            { label: "From my location (to the airport and back)", value: "LOCATION" },
+            { label: "From the airport (to my destination and back)", value: "AIRPORT" },
+          ]}
+        />
+        {roundTripStart === "LOCATION" ? (
+          <>
+            {pickupField}
+            {airportPicker}
+            <AppCheckboxRow
+              label="Bring me back to my pick-up location"
+              price=""
+              value={sameReturn}
+              onValueChange={setSameReturn}
+            />
+            {!sameReturn && dropoffField("Final Drop-off Location")}
+          </>
+        ) : (
+          <>
+            {airportPicker}
+            {dropoffField("Destination")}
+            <AppCheckboxRow
+              label="Take me back to the airport"
+              price=""
+              value={sameReturn}
+              onValueChange={setSameReturn}
+            />
+            {!sameReturn && (
+              <LocationInput
+                label="Final Drop-off Location"
+                placeholder="Enter street / area name"
+                leftIcon={pin}
+                street={returnStreet}
+                lga={returnLGA}
+                options={lgaOptions}
+                onStreetChange={setReturnStreet}
+                unavailable={riversBlocked}
+                onLGASelect={(lga) => setReturnLGA(lga ?? "")}
+              />
+            )}
+          </>
+        )}
+      </>
+    );
   };
 
   const visibleAddOns = useMemo(
@@ -564,7 +718,8 @@ const addOnsTotal = useMemo(() => {
 
 const resolvedTimeSlot = useMemo(() => {
   if (pkg === "multi") return `${multiDayCount} Day${multiDayCount > 1 ? "s" : ""}`;
-  if (!combinedPickup || !expectedDropoff) return undefined;
+  // Airport schedules follow the flight, so no fixed time slot is shown.
+  if (pkg === "airport" || !combinedPickup || !expectedDropoff) return undefined;
   return `${formatTime(combinedPickup)} – ${formatTime(expectedDropoff)}`;
 }, [pkg, combinedPickup, expectedDropoff, multiDayCount]);
 
@@ -593,10 +748,15 @@ const handlePickupDateChange = (date: Date) => {
   const handleSchedule = async () => {
     const errors: Record<string, boolean> = {};
 
-    if (!pickupStreet.trim()) errors.pickupStreet = true;
-if (!pickupLGA && !isAirportSchedule) errors.pickupLGA = true;
-if (!dropoffStreet.trim()) errors.dropoffStreet = true;
-if (!interstateLocation && !dropoffLGA && !isAirportSchedule) errors.dropoffLGA = true;
+    // Airport schedules: one side is the airport, the address fields used depend on the service.
+    const needs = isAirportSchedule ? airportRoute.needs : { pickup: true, dropoff: true, ret: false };
+    if (isAirportSchedule && !terminal) errors.airportTerminal = true;
+    if (needs.pickup && !pickupStreet.trim()) errors.pickupStreet = true;
+    if (needs.pickup && !pickupLGA) errors.pickupLGA = true;
+    if (needs.dropoff && !dropoffStreet.trim()) errors.dropoffStreet = true;
+    if (needs.dropoff && !interstateLocation && !dropoffLGA) errors.dropoffLGA = true;
+    if (needs.ret && !returnStreet.trim()) errors.returnStreet = true;
+    if (needs.ret && !returnLGA) errors.returnLGA = true;
 if (!pickupDate) errors.pickupDate = true;
 if (!pickupTime) errors.pickupTime = true;
 if (askTripDirection && !tripDirection) errors.tripDirection = true;
@@ -610,20 +770,21 @@ setFieldErrors(errors);
     if (errors.tripProfile)
       return Alert.alert("Missing field", "Please select whether this is a Company Trip or a Personal Trip.");
 
-    if (!pickupStreet.trim())
-      return Alert.alert(
-        "Missing field",
-        "Please enter your pick-up street address.",
-      );
-    if (!pickupLGA)
-      return Alert.alert("Missing field", "Please select your pick-up LGA.");
-    if (!dropoffStreet.trim())
-      return Alert.alert(
-        "Missing field",
-        "Please enter your drop-off street address.",
-      );
-    if (!interstateLocation && !dropoffLGA)
-      return Alert.alert("Missing field", "Please select your drop-off LGA.");
+    if (errors.airportTerminal)
+      return Alert.alert("Missing field", "Please choose the airport terminal.");
+    const labels = isAirportSchedule ? airportRoute.labels : { pickup: "pick-up", dropoff: "drop-off", ret: "final drop-off" };
+    if (errors.pickupStreet)
+      return Alert.alert("Missing field", `Please enter your ${labels.pickup} street address.`);
+    if (errors.pickupLGA)
+      return Alert.alert("Missing field", `Please select your ${labels.pickup} LGA.`);
+    if (errors.dropoffStreet)
+      return Alert.alert("Missing field", `Please enter your ${labels.dropoff} street address.`);
+    if (errors.dropoffLGA)
+      return Alert.alert("Missing field", `Please select your ${labels.dropoff} LGA.`);
+    if (errors.returnStreet)
+      return Alert.alert("Missing field", `Please enter your ${labels.ret} street address.`);
+    if (errors.returnLGA)
+      return Alert.alert("Missing field", `Please select your ${labels.ret} LGA.`);
 
     // if (!scheduleDateTime) {
     //   return Alert.alert("Missing field", "Please select a schedule date.");
@@ -720,9 +881,16 @@ if (expectedDropoff && pkg !== "multi" && !isWithinOperatingHours(expectedDropof
         .filter((v): v is string => !!v && (extrasEnabled || v.startsWith("Fueling")))
         .filter(Boolean) as string[];
 
+      // Airport schedules send the airport side as the terminal name, with no LGA for it.
+      const sendPickupLGA = isAirportSchedule ? airportRoute.pickupLGA : pickupLGA || undefined;
+      const sendDropoffLGA = isAirportSchedule ? airportRoute.dropoffLGA : interstateLocation ? undefined : dropoffLGA || undefined;
       const payload = {
-        pickupAddress: pickupLocation.trim(),
-        dropoffAddress: dropoffLocation.trim(),
+        pickupAddress: isAirportSchedule ? airportRoute.pickupAddress : pickupLocation.trim(),
+        dropoffAddress: isAirportSchedule ? airportRoute.dropoffAddress : dropoffLocation.trim(),
+        airportTerminal: isAirportSchedule ? airportTerminal ?? undefined : undefined,
+        viaAddress: isAirportSchedule ? airportRoute.viaAddress : undefined,
+        flightNumber: isAirportSchedule && flightNumber.trim() ? flightNumber.trim() : undefined,
+        flightDate: isAirportSchedule && flightNumber.trim() && pickupDate ? localDate(pickupDate) : undefined,
         pickupLat: 0,
         pickupLng: 0,
         dropoffLat: 0,
@@ -730,7 +898,7 @@ if (expectedDropoff && pkg !== "multi" && !isWithinOperatingHours(expectedDropof
         duration:
   selectedPackage === "multi"
     ? `${multiDayCount} Day${multiDayCount > 1 ? "s" : ""}${askTripDirection && tripDirection ? ` · ${tripDirection === "ONE_WAY" ? "One-way" : "Round trip"}` : ""}`
-    : expectedDropoff
+    : expectedDropoff && !isAirportSchedule
       ? `${formatTime(combinedPickup)} - ${formatTime(expectedDropoff)}`
       : undefined,
         pickupDate: pickupDate ? pickupDate.toISOString() : undefined,
@@ -741,17 +909,15 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
 tripDirection: askTripDirection ? tripDirection ?? undefined : undefined,
 expectedDropoffAt: expectedDropoff?.toISOString(),
         // Structured locations: the server computes interstate fees from these.
-        pickupLGA: pickupLGA || undefined,
-        dropoffLGA: interstateLocation ? undefined : dropoffLGA || undefined,
+        pickupLGA: sendPickupLGA,
+        dropoffLGA: sendDropoffLGA,
         interstateState: interstateLocation?.label,
         interstateLGA: interstateLocation ? interstateLGA ?? undefined : undefined,
         tripProfile: mustPickProfile ? tripProfile ?? undefined : undefined,
         outsidePH:
           !!interstateLocation ||
-          (!!pickupLGA && !PH_LGAS.includes(pickupLGA)) ||
-          (!interstateLocation &&
-            !!dropoffLGA &&
-            !PH_LGAS.includes(dropoffLGA)),
+          (!!sendPickupLGA && !PH_LGAS.includes(sendPickupLGA)) ||
+          (!!sendDropoffLGA && !PH_LGAS.includes(sendDropoffLGA)),
         addOns: addOnsList,
         addOnKeys: extrasEnabled ? selectedAddOnKeys : [],
         fueling: fuelSelected && !fuelMandatory && !isAirportSchedule,
@@ -766,11 +932,11 @@ expectedDropoffAt: expectedDropoff?.toISOString(),
             interstateLocation
               ? `Interstate: ${interstateLocation.label}`
               : null,
-            pickupLGA && !PH_LGAS.includes(pickupLGA)
-              ? `Pickup outside PH (${pickupLGA} LGA)`
+            sendPickupLGA && !PH_LGAS.includes(sendPickupLGA)
+              ? `Pickup outside PH (${sendPickupLGA} LGA)`
               : null,
-            !interstateLocation && dropoffLGA && !PH_LGAS.includes(dropoffLGA)
-              ? `Dropoff outside PH (${dropoffLGA} LGA)`
+            sendDropoffLGA && !PH_LGAS.includes(sendDropoffLGA)
+              ? `Dropoff outside PH (${sendDropoffLGA} LGA)`
               : null,
           ]
             .filter(Boolean)
@@ -802,6 +968,8 @@ multiDayTripType: isMultiSchedule ? multiDayTripType : undefined,
 multiDayCount: isMultiSchedule ? multiDayCount : undefined,
           addOnsTotal: addOnsTotal > 0 ? String(addOnsTotal) : undefined,
           timeSlot: resolvedTimeSlot,
+          flightNumber: isAirportSchedule && flightNumber.trim() ? (flightInfo?.number ?? flightNumber.trim()) : undefined,
+          viaAddress: isAirportSchedule ? airportRoute.viaAddress : undefined,
           fuelIncluded: isAirportSchedule ? "true" : undefined,
           promoCode: promoResult ? promoCode.toUpperCase() : undefined,
           promoDiscount:
@@ -1092,10 +1260,22 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
             placeholder="Select Time"
             icon={<Clock size={18} color="#9CA3AF" />}
           />
-                  {combinedPickup && expectedDropoff && pkg !== "multi" && (
+          {/* Fixed-hour rides show their time slot; airport schedules follow the flight instead. */}
+          {combinedPickup && expectedDropoff && pkg !== "multi" && !isAirportSchedule && (
             <InfoBanner
               variant="info"
               text={`Time Slot: ${formatTime(combinedPickup)} – ${formatTime(expectedDropoff)}`}
+            />
+          )}
+          {isAirportSchedule && (
+            <FlightLookup
+              value={flightNumber}
+              onChange={setFlightNumber}
+              date={pickupDate ? localDate(pickupDate) : null}
+              airportService={airportService}
+              terminalId={airportTerminal}
+              onFound={setFlightInfo}
+              onUseTime={applySuggestedTime}
             />
           )}
           <FleetPicker slot={fleetSlot} value={fleetChoice} onChange={setFleetChoice} onUseTime={applySuggestedTime} />
@@ -1125,6 +1305,10 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
   onLGASelect={(lga) => handleLGASelect("pickup", lga)}
           /> */}
 
+          {isAirportSchedule ? (
+            renderAirportLocations()
+          ) : (
+            <>
           <LocationInput
   label="Pick-up Location"
   placeholder="Enter street / area name"
@@ -1163,6 +1347,8 @@ multiDayCount: isMultiSchedule ? multiDayCount : undefined,
   unavailable={riversBlocked}
   onLGASelect={(lga) => handleLGASelect("dropoff", lga)}
 />
+          )}
+            </>
           )}
           {fuelMandatory && (
             <>

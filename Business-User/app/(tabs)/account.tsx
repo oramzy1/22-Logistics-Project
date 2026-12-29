@@ -74,6 +74,8 @@ import { showToast } from "../utils/toast";
 import { AccountSkeleton } from "@/src/ui/skeletons/AccountSkeleton";
 import { useAppTheme } from "@/src/ui/useAppTheme";
 import { SupportSheet, SupportType } from "@/src/ui/SupportSheet";
+import { InviteSheet } from "@/src/ui/InviteSheet";
+import { ThemePicker } from "@/src/ui/ThemePicker";
 import { LanguagePickerItem } from "@/src/ui/LanguagePicker";
 import { NotificationPrefs } from "@/hooks/useNotificationPrefs";
 import { useLoading } from "@/context/LoadingContext";
@@ -447,6 +449,7 @@ export default function AccountTabScreen() {
     promos: false,
   });
   const [darkMode, setDarkMode] = useState(isDark);
+  const [inviteOpen, setInviteOpen] = useState(false);
 
   const { user, clearAuthData, updateUser, signOut, isBusiness } = useAuth();
   const { business, ownsBusiness, refresh: refreshBusiness } = useBusiness();
@@ -671,13 +674,7 @@ export default function AccountTabScreen() {
     }
   };
 
-const handleReferFriend = async () => {
-  const firstName = user?.name?.trim().split(" ")[0] || "A friend";
-  await Share.share({
-    title: "Join me on 22 Logistics",
-    message: `Hello, ${firstName} is inviting you to try 22 Logistics for reliable scheduled rides. Download the app:\n\niPhone: https://apps.apple.com/app/22logistics/id6849325346\nAndroid: https://play.google.com/store/apps/details?id=com.vendoramarketplace.logistics`,
-  });
-};
+const handleReferFriend = () => setInviteOpen(true);
 
 const goToBusinessDetails = () =>
   router.push({ pathname: "/(auth)/complete-business-profile", params: { from: "account" } });
@@ -852,7 +849,7 @@ const handleSwitchToIndividual = async () => {
           <ListItem
   icon={Gift}
   title="Refer a Friend"
-  subtitle="Share 22 Logistics with a friend"
+  subtitle="Invite friends by WhatsApp, SMS or a link"
   onPress={handleReferFriend}
 />
 
@@ -1031,22 +1028,7 @@ const handleSwitchToIndividual = async () => {
 
         <AccordionItem title="PREFERENCES" icon={Globe}>
           <LanguagePickerItem />
-          <ListItem
-            icon={Moon}
-            title="Dark Mode"
-            subtitle="Switch between default dark mode and light mode"
-            isLast
-            rightElement={
-              <Switch
-                value={!darkMode}
-                onValueChange={(v) => {
-                  setDarkMode(!v);
-                  Appearance.setColorScheme(v ? "light" : "dark");
-                }}
-                trackColor={{ true: "#111827" }}
-              />
-            }
-          />
+          <ThemePicker />
         </AccordionItem>
 
         <AccordionItem title="SUPPORT" icon={HelpCircle}>
@@ -1510,6 +1492,11 @@ const handleSwitchToIndividual = async () => {
         onClose={() => setSupportSheet(null)}
         userEmail={user?.email ?? ""}
         userName={user?.name ?? ""}
+      />
+      <InviteSheet
+        visible={inviteOpen}
+        onClose={() => setInviteOpen(false)}
+        firstName={user?.name?.trim().split(" ")[0]}
       />
 
       <OAuthActionModal

@@ -22,6 +22,12 @@ import {
 } from "@/src/utils/deviceAuth";
 import { showToast } from "../utils/toast";
 
+const sessionLabel = (d: number) =>
+  d === 0 ? "Every time" : d === 1 ? "1 day" : d === 7 ? "7 days" : d === 30 ? "30 days" : `${d} days`;
+const sessionHelp = (d: number) =>
+  d === 0
+    ? "You'll sign in each time you open the app."
+    : `You stay signed in for ${d === 1 ? "1 day" : `${d} days`}, then sign in again.`;
 const everyLabel = (d: number) => (d === 0 ? "Every sign-in" : d === 1 ? "Every day" : `Every ${d} days`);
 const errorText = (e: any) => e?.response?.data?.message ?? "Please check your connection and try again.";
 
@@ -32,7 +38,7 @@ type Flow =
 
 export default function SecurityScreen() {
   const { colors } = useAppTheme();
-  const { user } = useAuth();
+  const { user, setSessionLength } = useAuth();
   const userId = user?.id ?? "";
   const [settings, setSettings] = useState<SecuritySettings | null>(null);
   const [failed, setFailed] = useState(false);
@@ -171,6 +177,20 @@ export default function SecurityScreen() {
     }
   };
 
+  const chooseSession = async (days: number) => {
+    if (!settings || days === settings.sessionDays) return;
+    const previous = settings;
+    setSettings({ ...settings, sessionDays: days });
+    try {
+      const r = await SecurityService.setSessionLength(days);
+      await setSessionLength(r.sessionDays, r.token);
+      showToast.success("Saved", sessionHelp(days));
+    } catch (e) {
+      setSettings(previous);
+      showToast.error("Could not save", errorText(e));
+    }
+  };
+
   const removeDevice = (d: SecuritySettings["devices"][number]) =>
     Alert.alert(
       `Remove ${d.name}?`,
@@ -248,6 +268,28 @@ export default function SecurityScreen() {
               busy || (!bio.available && !bio.on),
             )}
           </View>
+
+          <Text style={[styles.section, { color: colors.text }]}>Stay signed in</Text>
+          <View style={styles.chips} accessibilityRole="radiogroup">
+            {(settings.sessionOptions ?? [0, 1, 7, 14, 30, 90]).map((d) => {
+              const on = d === (settings.sessionDays ?? 1);
+              return (
+                <TouchableOpacity
+                  key={d}
+                  onPress={() => chooseSession(d)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on }}
+                  accessibilityLabel={`Stay signed in: ${sessionLabel(d)}`}
+                  style={[styles.chip, { borderColor: on ? "#E4C77B" : colors.border, backgroundColor: on ? "#E4C77B" : "transparent" }]}
+                >
+                  <Text style={{ fontSize: 13, fontWeight: "600", color: on ? "#3E2723" : colors.text }}>{sessionLabel(d)}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          <Text style={[styles.rowSub, muted, { marginTop: 8 }]}>
+            {sessionHelp(settings.sessionDays ?? 1)} Applies to this account on every phone.
+          </Text>
 
           <Text style={[styles.section, { color: colors.text }]}>Two-step verification</Text>
           <View style={card}>

@@ -79,3 +79,43 @@ export function tripFooter(b: TripLike): { label: string; value: string; sub: st
     sub: b.duration ?? "Hourly",
   };
 }
+
+// ── Flights (airport trips) ──
+export type FlightLike = {
+  flightNumber?: string | null;
+  flightDirection?: string | null;
+  flightAirline?: string | null;
+  flightRoute?: string | null;
+  flightState?: string | null;
+  flightScheduledAt?: string | null;
+  flightEstimatedAt?: string | null;
+  flightNote?: string | null;
+  viaAddress?: string | null;
+};
+
+export const FLIGHT_STATE_LABEL: Record<string, string> = {
+  SCHEDULED: "On schedule",
+  DELAYED: "Delayed",
+  DEPARTED: "In the air",
+  LANDED: "Landed",
+  CANCELLED: "Cancelled",
+  DIVERTED: "Diverted",
+  UNKNOWN: "Status unknown",
+};
+
+export const flightStateColor = (s?: string | null) =>
+  s === "CANCELLED" || s === "DIVERTED" ? "#EF4444" : s === "DELAYED" ? "#F59E0B" : s === "LANDED" || s === "DEPARTED" ? "#3B82F6" : "#16A34A";
+
+const shortTime = (iso: string) =>
+  new Date(iso).toLocaleString("en-NG", { weekday: "short", hour: "numeric", minute: "2-digit" });
+
+/** "AA 123 · Delayed · lands Thu 2:40 PM", or "" when the trip has no flight. */
+export function flightSummary(b: FlightLike): string {
+  if (!b.flightNumber) return "";
+  const state = FLIGHT_STATE_LABEL[b.flightState ?? "UNKNOWN"] ?? "Status unknown";
+  const time = b.flightEstimatedAt ?? b.flightScheduledAt;
+  const verb = b.flightDirection === "DEPARTURE" ? "departs" : "lands";
+  return [b.flightNumber, state, time && b.flightState !== "CANCELLED" ? `${verb} ${shortTime(time)}` : ""]
+    .filter(Boolean)
+    .join(" · ");
+}

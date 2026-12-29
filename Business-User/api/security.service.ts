@@ -10,6 +10,9 @@ export type SecuritySettings = {
   verifyEveryDays: number;
   verifyEveryOptions: number[];
   recoveryCodesLeft: number;
+  /** "Stay signed in" (days; 0 = every time the app opens). */
+  sessionDays: number;
+  sessionOptions: number[];
   devices: { id: string; name: string; platform: string; biometric: boolean; lastUsedAt: string; current: boolean }[];
 };
 
@@ -36,6 +39,8 @@ export const SecurityService = {
   disable: (method: TwoFactorMethod, code: string) => post("/security/disable", { method, code }),
   newRecoveryCodes: (code: string): Promise<{ recoveryCodes: string[] }> => post("/security/recovery-codes", { code }),
   setVerifyEvery: async (days: number) => (await apiClient.patch("/security/verify-every", { days })).data,
+  setSessionLength: async (days: number): Promise<{ sessionDays: number; token: string }> =>
+    (await apiClient.patch("/security/session", { days })).data,
   enableBiometric: (device: DeviceInfo, code?: string): Promise<{ trustToken: string; biometricToken: string }> =>
     post("/security/biometric/enable", { device, code }),
   disableBiometric: (trustToken?: string) => post("/security/biometric/disable", { trustToken }),

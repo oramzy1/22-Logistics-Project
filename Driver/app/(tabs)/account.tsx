@@ -35,6 +35,7 @@ import {
   ScrollText,
   BadgeCheck,
 } from "lucide-react-native";
+import { ThemePicker } from "@/src/ui/ThemePicker";
 import React, { useEffect, useState } from "react";
 import {
   Alert,
@@ -893,21 +894,7 @@ export default function AccountTabScreen() {
 
         <AccordionItem title="PREFERENCES" icon={Globe}>
           <ListItem icon={Globe} title="Language" subtitle="English" />
-          <ListItem
-            icon={Moon}
-            title="Dark Mode"
-            isLast
-            rightElement={
-              <Switch
-                value={darkMode}
-                onValueChange={(v) => {
-                  setDarkMode(v);
-                  Appearance.setColorScheme(v ? "dark" : "light");
-                }}
-                trackColor={{ true: "#111827" }}
-              />
-            }
-          />
+          <ThemePicker />
         </AccordionItem>
 
         <AccordionItem title="SUPPORT" icon={HelpCircle}>

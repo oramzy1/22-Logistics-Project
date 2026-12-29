@@ -1,6 +1,6 @@
 // Driver/app/(tabs)/index.tsx
 
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useRef } from "react";
 import {
   View,
   StyleSheet,
@@ -25,6 +25,7 @@ import {
   Check,
   Car,
   CarFront,
+  Plane,
 } from "lucide-react-native";
 import { DriverService } from "@/api/driver.service";
 import { useAuth } from "@/context/AuthContext";
@@ -45,6 +46,8 @@ import {
   isAirportTrip,
   isMultiDayTrip,
   tripFooter,
+  flightSummary,
+  flightStateColor,
 } from "@/src/utils/tripLabels";
 
 
@@ -83,15 +86,18 @@ export default function HomeTabScreen() {
     },
   });
 
+  // Skeleton only the first time; refreshes on tab focus keep the list on screen.
+  const loadedOnce = useRef(false);
   const fetchData = async () => {
     try {
-      setLoading(true);
+      if (!loadedOnce.current) setLoading(true);
       const profile = await DriverService.getProfile();
       setIsOnline(profile.isOnline);
       const pendingReqs = await DriverService.getRideRequests();
       setRequests(pendingReqs);
       const trips = await DriverService.getTripHistory();
       setHistory(trips.slice(0, 3)); // Show only recent 3
+      loadedOnce.current = true;
       const totalMinutes = trips
         .filter(
           (t: any) =>
@@ -451,14 +457,30 @@ export default function HomeTabScreen() {
                             <MapPin size={12} color="#FFF" />
                           </View>
                           <View>
+                            {req.viaAddress ? (
+                              <>
+                                <Text style={styles.rideLocLabel}>VIA</Text>
+                                <Text style={[styles.rideLocValue, { marginBottom: 6 }]}>{req.viaAddress}</Text>
+                              </>
+                            ) : null}
                             <Text style={styles.rideLocLabel}>
-                              DROP-OFF LOCATION
+                              {req.viaAddress ? "THEN DROP-OFF AT" : "DROP-OFF LOCATION"}
                             </Text>
                             <Text style={styles.rideLocValue}>
                               {req.dropoffAddress}
                             </Text>
                           </View>
                         </View>
+
+                        {/* Tracked flight (airport trips) */}
+                        {req.flightNumber ? (
+                          <View style={[styles.fleetCar, { backgroundColor: `${flightStateColor(req.flightState)}18` }]}>
+                            <Plane size={14} color={flightStateColor(req.flightState)} />
+                            <Text style={[styles.fleetCarText, { color: flightStateColor(req.flightState) }]}>
+                              {flightSummary(req)}
+                            </Text>
+                          </View>
+                        ) : null}
 
                         {/* Fleet car to collect for this trip */}
                         {req.vehicle ? (

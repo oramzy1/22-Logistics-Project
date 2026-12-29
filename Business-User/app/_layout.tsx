@@ -8,6 +8,7 @@ import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useState } from "react";
+import { initThemePreference } from "@/src/ui/themePreference";
 import "react-native-reanimated";
 import { AuthProvider } from "../context/AuthContext";
 import * as SystemUI from "expo-system-ui";
@@ -87,7 +88,7 @@ export default function RootLayout() {
   const [i18nReady, setI18nReady] = useState(false);
 
   useEffect(() => {
-    initI18n().then(() => setI18nReady(true));
+    Promise.all([initI18n(), initThemePreference()]).finally(() => setI18nReady(true));
   }, []);
 
   useEffect(() => {
