@@ -1,4 +1,5 @@
 import { AuthService } from "@/api/auth.service";
+import { useSignInFlow } from "@/hooks/useSignInFlow";
 import { PrimaryButton } from "@/src/ui/PrimaryButton";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
@@ -47,6 +48,7 @@ const STEPS = [
 
 export default function RegisterBusinessScreen() {
   const router = useRouter();
+  const { finishSignIn } = useSignInFlow();
   const [currentStep, setCurrentStep] = useState(0);
   const [scheduleType, setScheduleType] = useState<"self" | "others">("others");
   const [password, setPassword] = useState("");
@@ -166,6 +168,11 @@ export default function RegisterBusinessScreen() {
       }
 
       const data = await AuthService.registerBusiness(formData);
+      // Email verification switched off in admin Settings: signed straight in.
+      if (data.verificationRequired === false && data.token) {
+        await finishSignIn(data, { title: "Welcome to 22Logistics", message: "Your account is ready." });
+        return;
+      }
       router.replace({
         pathname: "/(auth)/verify",
         params: { email: data.email },

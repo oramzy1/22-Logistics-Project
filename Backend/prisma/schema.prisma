@@ -321,6 +321,10 @@ model TripUpgrade {
   originalAmount Float
   upgradeAmount Float    // difference paid
   fuelTopUpAmount Float  @default(0)
+  // Airport details chosen with the upgrade, applied to the booking once paid
+  airportTerminal String?  // PHC_DOMESTIC | PHC_INTERNATIONAL
+  flightNumber    String?
+  flightDate      String?  // YYYY-MM-DD
   totalAmount   Float    // original + upgrade
   paymentRef    String   @unique
   paymentStatus String   @default("UNPAID")

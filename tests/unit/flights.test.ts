@@ -229,6 +229,12 @@ describe('moving the pick-up for a late arrival', () => {
     const late = toSnapshot([leg({ arr: wat(13), arrRevised: wat(14) })])!;
     expect(neededPickup(b, wat(13), late)?.getTime()).toBe(wat(13).getTime());
   });
+  it('never moves an upgraded ride (the driver is already heading to the original pick-up)', () => {
+    const late = toSnapshot([leg({ arr: wat(13), arrRevised: wat(15) })])!;
+    const b = { ...booking({ status: 'ACCEPTED' }), upgrade: { paymentStatus: 'PAID' } };
+    expect(neededPickup(b, wat(13), late)).toBeNull();
+    expect(neededPickup({ ...b, upgrade: { paymentStatus: 'UNPAID' } }, wat(13), late)).not.toBeNull();
+  });
   it('never moves departures, started trips or cancelled flights', () => {
     const late = toSnapshot([leg({ arr: wat(13), arrRevised: wat(15) })])!;
     expect(neededPickup(booking({ status: 'IN_PROGRESS' }), wat(13), late)).toBeNull();

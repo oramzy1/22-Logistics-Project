@@ -5,7 +5,7 @@ import crypto from "crypto";
 import { generateCode } from "../lib/ids";
 import { Request, Response } from "express";
 import { toSelfSignupRole } from "../lib/jwt";
-import { buildSession } from "../lib/session";
+import { buildSession, sessionInclude } from "../lib/session";
 import { forgetDevices, twoFactorChallenge } from "../lib/twoFactor";
 import { verifyAppleIdentityToken } from "../lib/appleAuth";
 import {
@@ -34,6 +34,9 @@ export const register = async (
     const { role } = req.body;
     // ADMIN can never be self-assigned at registration.
     const userRole: Role = toSelfSignupRole(role, "INDIVIDUAL");
+    // Customers skip the email code while Settings → Require Email Verification is off
+    // (they're signed straight in). Drivers always confirm their email.
+    const verificationRequired = userRole === "DRIVER" || (await getSwitch("require_email_verification"));
 
     if (userRole === "BUSINESS") {
       if (!(await getSwitch("allow_business_registration")))
@@ -78,7 +81,8 @@ export const register = async (
       console.log("req.file:", req.file);
       console.log("req.body keys:", Object.keys(req.body));
 
-      await prisma.user.create({
+      const createdBusinessUser = await prisma.user.create({
+        include: sessionInclude,
         data: {
           email: adminEmailNormalized, // admin email is the login email
           password: hashedPassword,
@@ -107,12 +111,20 @@ export const register = async (
         },
       });
 
+      if (!verificationRequired)
+        return res.status(201).json({
+          message: "Business registered successfully.",
+          email: adminEmailNormalized,
+          verificationRequired: false,
+          ...buildSession(createdBusinessUser),
+        });
       try {
         await sendVerificationEmail(adminEmailNormalized, code);
       } catch (emailError) {
         console.error("Verification email failed to send:", emailError);
       }
       return res.status(201).json({
+        verificationRequired: true,
         message:
           "Business registered successfully. Check your admin email for the verification code.",
         email: adminEmail,
@@ -133,6 +145,7 @@ export const register = async (
     const { code, hashed, expiry } = generateCode();
 
     const createdUser = await prisma.user.create({
+      include: sessionInclude,
       data: {
         email: emailNormalized,
         password: hashedPassword,
@@ -144,11 +157,13 @@ export const register = async (
       },
     });
 
-    try {
-      await sendVerificationEmail(emailNormalized, code);
-    } catch (emailError) {
-      console.error("Verification email failed to send:", emailError);
-      // User is created, just warn - they can request resend
+    if (verificationRequired) {
+      try {
+        await sendVerificationEmail(emailNormalized, code);
+      } catch (emailError) {
+        console.error("Verification email failed to send:", emailError);
+        // User is created, just warn - they can request resend
+      }
     }
     try {
       await sendWelcomeEmail(emailNormalized, name, "INDIVIDUAL");
@@ -156,10 +171,18 @@ export const register = async (
       console.error("Welcome email failed:", e);
     }
     await grantNewUserPromo(createdUser);
+    if (!verificationRequired)
+      return res.status(201).json({
+        message: "Registration successful.",
+        email: emailNormalized,
+        verificationRequired: false,
+        ...buildSession(createdUser),
+      });
     return res.status(201).json({
       message:
         "Registration successful. Check your email for the verification code.",
       email: emailNormalized,
+      verificationRequired: true,
     });
   } catch (error) {
     res.status(500).json({ message: "Server error", error });

@@ -20,8 +20,8 @@ type Props = {
   terminalId: string | null;
   /** Called with the looked-up flight (or null) so the form can keep it. */
   onFound: (f: FlightInfo | null) => void;
-  /** Sets the pick-up date and time. */
-  onUseTime: (iso: string) => void;
+  /** Sets the pick-up date and time. Leave out where the time is already fixed (upgrades). */
+  onUseTime?: (iso: string) => void;
 };
 
 export function FlightLookup({ value, onChange, date, airportService, terminalId, onFound, onUseTime }: Props) {
@@ -105,12 +105,12 @@ export function FlightLookup({ value, onChange, date, airportService, terminalId
               <Text style={[s.sub, { color: colors.warning, flex: 1 }]}>{state.warning}</Text>
             </View>
           ) : null}
-          {state.flight.suggestedPickupAt && !state.warning ? (
+          {onUseTime && state.flight.suggestedPickupAt && !state.warning ? (
             <Pressable onPress={() => onUseTime(state.flight.suggestedPickupAt!)} style={s.useBtn}>
               <Text style={s.useText}>Use pick-up time {formatFlightTime(state.flight.suggestedPickupAt)}</Text>
             </Pressable>
           ) : null}
-          {state.flight.suggestedPickupAt && !state.warning ? (
+          {onUseTime && state.flight.suggestedPickupAt && !state.warning ? (
             <Text style={s.hint}>
               {state.flight.direction === "ARRIVAL"
                 ? `That's ${state.flight.international ? "an hour" : "30 minutes"} after landing, for ${state.flight.international ? "customs and bags" : "your bags"}.`

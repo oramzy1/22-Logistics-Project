@@ -1,4 +1,5 @@
 import { AuthService } from "@/api/auth.service";
+import { useSignInFlow } from "@/hooks/useSignInFlow";
 import { useRouter } from "expo-router";
 import { Building, Eye, EyeOff, Lock, Mail, User } from "lucide-react-native";
 import React, { useState } from "react";
@@ -20,6 +21,7 @@ import { PasswordStrengthIndicator } from "@/src/ui/PasswordStrengthIndicator";
 
 export default function RegisterIndividualScreen() {
   const router = useRouter();
+  const { finishSignIn } = useSignInFlow();
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [firstName, setFirstName] = useState("");
@@ -55,6 +57,11 @@ export default function RegisterIndividualScreen() {
         password,
         role: "INDIVIDUAL",
       });
+      // Email verification switched off in admin Settings: signed straight in.
+      if (data.verificationRequired === false && data.token) {
+        await finishSignIn(data, { title: "Welcome to 22Logistics", message: "Your account is ready." });
+        return;
+      }
       router.replace({
         pathname: "/(auth)/verify",
         params: { email: data.email },

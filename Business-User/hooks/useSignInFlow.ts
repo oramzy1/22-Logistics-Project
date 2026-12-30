@@ -43,12 +43,12 @@ export function useSignInFlow() {
   const { showLoading, hideLoading } = useLoading();
 
   const finishSignIn = useCallback(
-    async (data: any) => {
+    async (data: any, welcome?: { title: string; message: string }) => {
       await saveTrustToken(data.user.id, data.trustToken);
       await refreshSavedAccount(data.user);
       await setAuthData(data.token, data.user);
       await refreshUser();
-      showToast.success("Login successful", "Welcome back.");
+      showToast.success(welcome?.title ?? "Login successful", welcome?.message ?? "Welcome back.");
       router.replace("/(tabs)");
       setTimeout(() => offerBiometrics(data.user).catch(() => {}), 1200);
     },

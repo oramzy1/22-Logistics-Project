@@ -6,6 +6,9 @@ import { CancelRideFlow } from "@/src/ui/CancelRideFlow";
 import { EndTripFlow } from "@/src/ui/EndTripFlow";
 import { LiveSkeleton } from "@/src/ui/skeletons/LiveSkeleton";
 import { FlightStatusCard } from "@/src/ui/airport/FlightStatusCard";
+import { FlightLookup } from "@/src/ui/airport/FlightLookup";
+import { localDate } from "@/api/flight.service";
+import { PH_AIRPORTS } from "@/src/utils/airports";
 import { getRideTimeLabel, getRideTimeRemaining } from "@/src/utils/rideTimer";
 import { router, useLocalSearchParams } from "expo-router";
 import { useUnreadTripMessages } from "@/hooks/useUnreadTripMessages";
@@ -35,6 +38,8 @@ import {
   Switch,
   TouchableOpacity,
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -97,6 +102,9 @@ export default function LiveTabScreen() {
   const [showUpgradeSheet, setShowUpgradeSheet] = useState(false);
   const [upgradeOptions, setUpgradeOptions] = useState<UpgradeOption[]>([]);
   const [selectedService, setSelectedService] = useState<AirportServiceKey | null>(null);
+  // Airport details for the upgrade: the terminal (required) and an optional flight.
+  const [upgradeTerminal, setUpgradeTerminal] = useState<string | null>(null);
+  const [upgradeFlight, setUpgradeFlight] = useState("");
   const [quotesLoading, setQuotesLoading] = useState(false);
 
 
@@ -189,6 +197,8 @@ const currentEndAt =
     setShowUpgradeSheet(true);
     setQuotesLoading(true);
     setSelectedService(null);
+    setUpgradeTerminal(null);
+    setUpgradeFlight("");
     setUpgradeOptions([]);
     try {
       const res = await apiClient.get(`/upgrade/quotes/${id}`);
@@ -208,9 +218,12 @@ const currentEndAt =
     if (!activeBooking || !selectedService) return;
     setIsUpgrading(true);
     try {
+      const flight = upgradeFlight.trim();
       const res = await apiClient.post("/upgrade", {
         bookingId: activeBooking.id,
         airportService: selectedService,
+        airportTerminal: upgradeTerminal,
+        ...(flight ? { flightNumber: flight, flightDate: localDate(new Date(activeBooking.scheduledAt)) } : {}),
       });
       setShowUpgradeSheet(false);
       router.push({
@@ -1104,8 +1117,9 @@ useBookingSocket({
         animationType="slide"
         onRequestClose={() => setShowUpgradeSheet(false)}
       >
-        <View style={styles.sheetBackdrop}>
-          <View style={styles.upgradeSheet}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.sheetBackdrop}>
+          <View style={[styles.upgradeSheet, { maxHeight: "92%" }]}>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             <View style={styles.drawerHandle} />
             <Text style={styles.sectionTitle}>Upgrade to Airport Ride</Text>
             <Text style={styles.sheetSub}>
@@ -1135,7 +1149,7 @@ useBookingSocket({
                       </Text>
                       {o.fuelTopUpAmount > 0 && (
                         <Text style={styles.optionNote}>
-                          Includes {formatPrice(o.fuelTopUpAmount)} fuel top-up
+                          Includes {formatPrice(o.fuelTopUpAmount)} airport fuel
                         </Text>
                       )}
                     </View>
@@ -1145,17 +1159,60 @@ useBookingSocket({
               })
             )}
 
+            {selectedService && (
+              <>
+                <Text style={[styles.optionTitle, { marginTop: 14, marginBottom: 8 }]}>Which airport terminal?</Text>
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  {PH_AIRPORTS.map((a) => {
+                    const on = upgradeTerminal === a.id;
+                    return (
+                      <TouchableOpacity
+                        key={a.id}
+                        activeOpacity={0.85}
+                        onPress={() => setUpgradeTerminal(a.id)}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: on }}
+                        style={[styles.optionRow, { flex: 1, marginBottom: 0 }, on && styles.optionRowActive]}
+                      >
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.optionTitle}>{a.short.replace("PHC ", "")}</Text>
+                          <Text style={styles.optionNote}>{a.flights}</Text>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+                <Text style={[styles.optionNote, { marginTop: 8 }]}>
+                  {selectedService === "AIRPORT_DROPOFF"
+                    ? "Your trip will end at the airport."
+                    : "Your driver will go via the airport, then on to your destination."}
+                </Text>
+                <View style={{ marginTop: 12 }}>
+                  <FlightLookup
+                    value={upgradeFlight}
+                    onChange={setUpgradeFlight}
+                    date={activeBooking ? localDate(new Date(activeBooking.scheduledAt)) : null}
+                    airportService={selectedService}
+                    terminalId={upgradeTerminal}
+                    onFound={() => {}}
+                  />
+                </View>
+              </>
+            )}
+
             <PrimaryButton
               marginTop
               title={
                 isUpgrading
                   ? "Processing..."
-                  : selectedOption
-                    ? `Pay ${formatPrice(selectedOption.upgradeAmount)}`
-                    : "Select a service"
+                  : !selectedOption
+                    ? "Select a service"
+                    : !upgradeTerminal
+                      ? "Choose the terminal"
+                      : `Pay ${formatPrice(selectedOption.upgradeAmount)}`
               }
               onPress={handleUpgrade}
-              disabled={!selectedService || isUpgrading}
+              disabled={!selectedService || !upgradeTerminal || isUpgrading}
             />
             <TouchableOpacity
               style={{ alignItems: "center", paddingVertical: 14 }}
@@ -1163,8 +1220,9 @@ useBookingSocket({
             >
               <Text style={{ color: themeColors.textSecondary }}>Cancel</Text>
             </TouchableOpacity>
+            </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
       {showEndFlow && (
         <EndTripFlow

@@ -196,11 +196,15 @@ export function pickupIsAtAirport(b: Pick<Booking, "airportService" | "airportTe
  * customer's address (to meet someone) move by the same amount the flight did.
  */
 export function neededPickup(
-  b: Pick<Booking, "scheduledAt" | "airportService" | "airportTerminal" | "pickupAddress" | "status">,
+  b: Pick<Booking, "scheduledAt" | "airportService" | "airportTerminal" | "pickupAddress" | "status"> & {
+    upgrade?: { paymentStatus: string } | null;
+  },
   prevEstimate: Date | null,
   s: FlightSnapshot,
 ): Date | null {
   if (s.direction !== "ARRIVAL" || !NOT_STARTED.includes(b.status)) return null;
+  // Upgraded rides already have a driver on the way to the original pick-up: alerts only.
+  if (b.upgrade?.paymentStatus === "PAID") return null;
   if (s.state === "CANCELLED" || s.state === "DIVERTED") return null;
   const want = suggestedPickup(s);
   if (!want) return null;
@@ -257,7 +261,10 @@ async function movePickup(b: Booking, to: Date): Promise<{ ok: true } | { ok: fa
  * late arrival needs it, and tells people. Returns what changed.
  */
 export async function checkBookingFlight(bookingId: string, opts: { quietFirst?: boolean } = {}) {
-  const b = await prisma.booking.findUnique({ where: { id: bookingId } });
+  const b = await prisma.booking.findUnique({
+    where: { id: bookingId },
+    include: { upgrade: { select: { paymentStatus: true } } },
+  });
   if (!b?.flightNumber || !b.flightDate) return { change: null as FlightChange | null };
   let list: unknown[];
   try {

@@ -14,6 +14,22 @@ import { emitToAdmin, getIO } from "../lib/socket";
 import { sendEmail } from "../lib/email.service";
 import { AIRPORT_SERVICES, getUpgradeQuote, isAirportService } from "../lib/pricing";
 import { airportServiceLabel } from "../lib/tripLabels";
+import { findTerminal } from "../lib/airports";
+import { getFuelQuotes } from "../lib/getPrices";
+import { normalizeFlightNumber } from "../lib/flights/flightStatus";
+import { flightFieldsForNewBooking } from "./flight.controller";
+
+const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+/**
+ * Where the airport fits into a ride that's already booked:
+ *  - Drop-off: the trip now ends at the airport.
+ *  - Pickup / Round trip: the trip goes via the airport, then on to the original destination.
+ */
+export function upgradeRoute(service: string | null, terminalName: string | null) {
+  if (!terminalName) return {};
+  return service === "AIRPORT_DROPOFF" ? { dropoffAddress: terminalName } : { viaAddress: terminalName };
+}
 
 const UPGRADEABLE_FROM = ["3 Hours", "6 Hours", "10 Hours"];
 
@@ -23,6 +39,15 @@ export const createUpgrade = async (req: AuthRequest, res: Response) => {
     const requestedBy = "CUSTOMER";
     if (!isAirportService(airportService))
       return res.status(400).json({ message: "Please choose an airport service" });
+    // Older app builds don't send the airport or a flight; both stay optional for them.
+    const terminal = req.body.airportTerminal != null ? findTerminal(req.body.airportTerminal) : null;
+    if (req.body.airportTerminal != null && !terminal)
+      return res.status(400).json({ message: "Please choose the airport terminal" });
+    const flightNumber = req.body.flightNumber ? normalizeFlightNumber(req.body.flightNumber) : null;
+    if (req.body.flightNumber && !flightNumber)
+      return res.status(400).json({ message: "Enter a flight number like P4 7191." });
+    const flightDate = flightNumber ? (isDate(req.body.flightDate) ? req.body.flightDate : null) : null;
+    if (flightNumber && !flightDate) return res.status(400).json({ message: "Enter the flight date." });
     const booking = await prisma.booking.findFirst({
       where: { id: bookingId, customerId: req.user!.id },
       include: {
@@ -77,6 +102,9 @@ export const createUpgrade = async (req: AuthRequest, res: Response) => {
         totalAmount: currentPrice + upgradeAmount,
         paymentRef,
         airportService,
+        airportTerminal: terminal?.id ?? null,
+        flightNumber,
+        flightDate,
         requestedBy,
       },
     });
@@ -96,9 +124,12 @@ export const createUpgrade = async (req: AuthRequest, res: Response) => {
 
     res.status(201).json({
       upgrade,
-      fuelDisclaimer: hadFuelAddOn
-        ? `Your fuel add-on has been automatically topped up by ₦${fuelTopUpAmount.toLocaleString()} to cover the Airport rate.`
-        : null,
+      fuelDisclaimer:
+        fuelTopUpAmount <= 0
+          ? null
+          : hadFuelAddOn
+            ? `Your fuel add-on has been topped up by ₦${fuelTopUpAmount.toLocaleString()} to cover the Airport rate.`
+            : `Includes ₦${fuelTopUpAmount.toLocaleString()} fuel, as on every airport trip.`,
       payment: {
         authorizationUrl: paystackData.authorization_url,
         accessCode: paystackData.access_code,
@@ -311,6 +342,28 @@ export async function finalizeUpgradePayment(upgradeId: string) {
     },
   });
 
+  // Fuel, airport and flight that come with the upgrade.
+  const b0 = upgrade.booking;
+  const terminal = findTerminal(upgrade.airportTerminal);
+  const addOns = b0.addOns ?? [];
+  const hasFuelLabel = addOns.some((a) => a.toLowerCase().includes("fuel"));
+  const fuelQuote =
+    upgrade.fuelTopUpAmount > 0 && upgrade.airportService ? (await getFuelQuotes())[upgrade.airportService] : undefined;
+  const fuelData =
+    upgrade.fuelTopUpAmount > 0
+      ? {
+          fuelAddOnAmount: (hasFuelLabel ? b0.fuelAddOnAmount ?? 0 : 0) + upgrade.fuelTopUpAmount,
+          ...(fuelQuote?.litres ? { fuelLitres: fuelQuote.litres } : {}),
+          ...(hasFuelLabel ? {} : { addOns: [...addOns, "Fueling (Included)"] }),
+        }
+      : {};
+  const flightData = upgrade.flightNumber
+    ? await flightFieldsForNewBooking(
+        { flightNumber: upgrade.flightNumber, flightDate: upgrade.flightDate, airportService: upgrade.airportService, airportTerminal: upgrade.airportTerminal },
+        "Airport Schedule",
+      ).catch(() => ({}))
+    : {};
+
   // Mark upgrade paid + update booking packageType, airportService and totalAmount
   const [updatedUpgrade, updatedBooking] = await Promise.all([
       prisma.tripUpgrade.findUniqueOrThrow({ where: { id: upgrade.id } }),
@@ -320,6 +373,9 @@ export async function finalizeUpgradePayment(upgradeId: string) {
           packageType: "Airport Schedule",
           airportService: upgrade.airportService ?? undefined,
           totalAmount: upgrade.totalAmount,
+          ...fuelData,
+          ...(terminal ? { airportTerminal: terminal.id, ...upgradeRoute(upgrade.airportService, terminal.name) } : {}),
+          ...flightData,
         },
         // ADD this include so driver info isn't lost on frontend patch:
         include: {

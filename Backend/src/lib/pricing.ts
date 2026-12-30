@@ -138,10 +138,14 @@ export async function getUpgradeQuote(
       ? Math.round(configured)
       : Math.round(Math.max(0, (airportPrices[service] ?? 0) - (pkgPrices[pkg] ?? 0)) * (1 - discountPct / 100));
 
+  // Every airport trip includes fuel, upgraded or booked directly. A ride that
+  // already had prepaid fuel only pays the difference; one without pays it all.
   const hadFuelAddOn = booking.addOns.some((a) => a.toLowerCase().includes("fuel"));
-  const fuelTopUpAmount = hadFuelAddOn
-    ? Math.max(0, (airportFuel[service] ?? 0) - (booking.fuelAddOnAmount ?? 0))
-    : 0;
+  const airportFuelAmount = Math.round(airportFuel[service] ?? 0);
+  const alreadyPaid = hadFuelAddOn ? booking.fuelAddOnAmount ?? 0 : 0;
+  const fuelTopUpAmount = Math.max(0, airportFuelAmount - alreadyPaid);
 
-  return { baseUpgradeAmount, fuelTopUpAmount, upgradeAmount: baseUpgradeAmount + fuelTopUpAmount, hadFuelAddOn };
+  return {
+    baseUpgradeAmount, fuelTopUpAmount, upgradeAmount: baseUpgradeAmount + fuelTopUpAmount, hadFuelAddOn, airportFuelAmount,
+  };
 }
